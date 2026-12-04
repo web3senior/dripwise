@@ -1,0 +1,106 @@
+/* A tooltip has to read against whatever it covers, so it carries its own lifted
+   surface rather than --surface: on light it inverts, on dark it sits a step above
+   the page instead of blending into it. */
+.tooltip {
+  --tooltip-background: #1c1d21;
+  --tooltip-color: #f4f4f5;
+  --tooltip-border: transparent;
+  --tooltip-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+
+  // JS writes top/left; these keep the UA popover defaults from fighting it
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  max-width: min(320px, calc(100vw - 2rem));
+  border: 1px solid var(--tooltip-border);
+  border-radius: 18px;
+  background-color: var(--tooltip-background);
+  color: var(--tooltip-color);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: start;
+  text-wrap: pretty;
+  // The bubble is a DOM child of wherever its trigger sits, so a nowrap or uppercase
+  // ancestor would otherwise leak into it
+  white-space: normal;
+  text-transform: none;
+  -webkit-font-smoothing: antialiased;
+  box-shadow: var(--tooltip-shadow);
+
+  // Describes only — it must never intercept the hover that keeps it open, or a click
+  // meant for what it covers
+  pointer-events: none;
+  user-select: none;
+
+  // Fade only, no scale: a tooltip growing out of its anchored edge sweeps its far side
+  // several pixels across whatever it covers, which reads as that content moving.
+  opacity: 0;
+  transition:
+    opacity 0.14s ease,
+    overlay 0.14s ease allow-discrete,
+    display 0.14s ease allow-discrete;
+
+  // A consumer's broad display rule (e.g. `div { display: flex }`) outranks the UA's
+  // closed-popover display:none — re-assert it so a closed bubble never takes layout
+  &:not(:global(:popover-open)) {
+    display: none;
+  }
+
+  &:global(:popover-open) {
+    opacity: 1;
+    display: block;
+  }
+}
+
+:global([data-theme='dark']) .tooltip {
+  --tooltip-background: #2b2d33;
+  --tooltip-color: #ededed;
+  --tooltip-border: #3a3d45;
+  --tooltip-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+
+:global([data-theme='terminal']) .tooltip {
+  --tooltip-background: #0d1c12;
+  --tooltip-color: #a3ffad;
+  --tooltip-border: var(--green-500, #1f7a3a);
+  --tooltip-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+
+/* Compact: the sidebar rail's name pill, for icon-only controls whose label is a word or
+   two. Same surface as the bubble above, just tightened — nowrap, since a one-word label
+   that wraps has been given the wrong shape, not the wrong width. */
+.tooltip[data-size='compact'] {
+  padding: 4px 8px;
+  border-radius: 1000px;
+  font-size: var(--font-size-12);
+  line-height: 1.35;
+  white-space: nowrap;
+  max-width: none;
+}
+
+/* Only used when the child isn't an element to clone — inline-flex so the wrapper
+   has a box to measure without changing how the child lays out inside it */
+.anchor {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip {
+    transition:
+      opacity 0.01s linear,
+      overlay 0.01s linear allow-discrete,
+      display 0.01s linear allow-discrete;
+  }
+}
+
+@supports (transition-behavior: allow-discrete) {
+  @starting-style {
+    .tooltip:global(:popover-open) {
+      opacity: 0;
+    }
+  }
+}

@@ -1,0 +1,132 @@
+// ■■■ Configuration & Variables ■■■
+$track-width: 56px;
+$track-height: 28px;
+$knob-inset: 2px;
+$knob-size: $track-height - ($knob-inset * 2);
+$travel: $track-width - $knob-size - ($knob-inset * 2);
+$tick-size: 13px;
+
+// The palette lives with the switch, not with a consumer — a screen that renders one without
+// the Settings stylesheet loaded used to get an invisible track. Each theme carries its own
+// set: light keeps a white knob, dark and terminal a near-black one on their own ground.
+// Explicitly listed selectors keep the CSS module pure.
+:global(:root),
+:global([data-theme='light']) {
+  --toggle-inactive: #eef0f3;
+  // 3.1:1 on white — track fills this pale cannot identify the control on their own
+  --toggle-track-border: #8b939e;
+  --toggle-active: #93d02c;
+  // The lime only scores 1.9:1 on white, so the on state keeps a deeper ring for its edge
+  --toggle-active-border: #4f9f0c;
+  --toggle-knob: #ffffff;
+  --toggle-tick: #3c7d08;
+}
+
+:global([data-theme='dark']) {
+  --toggle-inactive: #2b2d31;
+  // 3.1:1 on the dark ground
+  --toggle-track-border: #60646c;
+  --toggle-active: #93d02c;
+  --toggle-active-border: #93d02c;
+  --toggle-knob: #17181b;
+  --toggle-tick: #ffffff;
+}
+
+:global([data-theme='terminal']) {
+  --toggle-inactive: #0d1c12;
+  // 3.0:1 on the terminal ground
+  --toggle-track-border: #1c6d34;
+  --toggle-active: #a3ffad;
+  --toggle-active-border: #a3ffad;
+  --toggle-knob: #07110b;
+  --toggle-tick: #a3ffad;
+}
+
+.toggle {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: $track-width;
+  height: $track-height;
+  cursor: pointer;
+
+  &__input {
+    position: absolute;
+    width: 0;
+    height: 0;
+    opacity: 0;
+
+    &:focus-visible ~ .toggle__track {
+      outline: 2px solid var(--toggle-active-border);
+      outline-offset: 2px;
+    }
+
+    // The checkbox is controlled, so :checked is the single source of truth for the
+    // painted state — no modifier class to drift out of sync with it
+    &:checked ~ .toggle__track {
+      background-color: var(--toggle-active);
+      border-color: var(--toggle-active-border);
+    }
+
+    &:checked ~ .toggle__knob {
+      transform: translateX($travel);
+
+      .toggle__tick {
+        opacity: 1;
+        transform: none;
+      }
+    }
+  }
+
+  &__track {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border: 1px solid var(--toggle-track-border);
+    border-radius: 999px;
+    background-color: var(--toggle-inactive);
+    transition:
+      background-color 0.3s ease,
+      border-color 0.3s ease;
+  }
+
+  &__knob {
+    position: absolute;
+    inset-block-start: $knob-inset;
+    inset-inline-start: $knob-inset;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: $knob-size;
+    height: $knob-size;
+    border-radius: 50%;
+    background-color: var(--toggle-knob);
+    color: var(--toggle-tick);
+    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform;
+  }
+
+  // Position is the state cue on its own; the tick rides in with it as a second, colourless one
+  &__tick {
+    width: $tick-size;
+    height: $tick-size;
+    opacity: 0;
+    transform: scale(0.5);
+    transition:
+      opacity 0.2s ease,
+      transform 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  &--disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle__track,
+  .toggle__knob,
+  .toggle__tick {
+    transition: none;
+  }
+}

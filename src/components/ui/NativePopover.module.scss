@@ -1,0 +1,97 @@
+.panel {
+  padding: var(--native-popover-padding);
+  min-width: 220px;
+  border: 1px solid var(--border);
+  border-radius: var(--global-border-radius);
+  background: var(--surface);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+
+  // JS sets top/left — just need fixed positioning
+  position: fixed;
+  inset: auto;
+  margin: 0;
+
+  // Fade plus a 2px settle, no scale. A panel scaling up from its anchored corner sweeps its
+  // far edges ~10px across the static content behind it, and that sweep reads as the page
+  // itself moving — nothing under the panel actually shifts. Two pixels of travel toward the
+  // panel's resting spot is small enough to read as "appearing", not "moving".
+  opacity: 0;
+  translate: 0 -2px;
+
+  transition:
+    opacity 0.13s ease,
+    translate 0.13s ease,
+    overlay 0.13s ease allow-discrete,
+    display 0.13s ease allow-discrete;
+
+  &:global(:popover-open) {
+    opacity: 1;
+    translate: 0 0;
+    display: block !important;
+  }
+
+  // Panels hung above their trigger settle upward instead, so every panel slides toward the
+  // thing that opened it
+  &[data-placement^='top'] {
+    translate: 0 2px;
+
+    &:global(:popover-open) {
+      translate: 0 0;
+    }
+  }
+
+  // JS writes the resolved placement back onto data-placement; the trigger-independent
+  // placements below hang their centering and backdrop off it. Center owns `translate` for
+  // its centering (top/left are both 50%), so its 2px rise rides along in the same value.
+  &[data-placement='center'] {
+    translate: -50% calc(-50% + 2px);
+
+    &:global(:popover-open) {
+      translate: -50% -50%;
+    }
+  }
+
+  // Backdrop for center + corner placements: the same flat dim NativeDialog's ::backdrop
+  // carries. No blur — a backdrop-filter re-blurs the viewport on every repaint behind it.
+  &[data-placement='center']::backdrop,
+  &[data-placement$='-corner']::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    transition:
+      opacity 0.13s ease,
+      overlay 0.13s ease allow-discrete,
+      display 0.13s ease allow-discrete;
+  }
+
+  &[data-placement='center']:global(:popover-open)::backdrop,
+  &[data-placement$='-corner']:global(:popover-open)::backdrop {
+    opacity: 1;
+  }
+}
+
+.trigger {
+  all: unset;
+  cursor: pointer;
+}
+
+@supports (transition-behavior: allow-discrete) {
+  @starting-style {
+    .panel:global(:popover-open) {
+      opacity: 0;
+      translate: 0 -2px;
+    }
+
+    .panel[data-placement^='top']:global(:popover-open) {
+      translate: 0 2px;
+    }
+
+    .panel[data-placement='center']:global(:popover-open) {
+      translate: -50% calc(-50% + 2px);
+    }
+
+    .panel[data-placement='center']:global(:popover-open)::backdrop,
+    .panel[data-placement$='-corner']:global(:popover-open)::backdrop {
+      opacity: 0;
+    }
+  }
+}

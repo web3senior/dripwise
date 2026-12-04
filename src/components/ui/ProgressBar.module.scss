@@ -1,0 +1,204 @@
+.progress {
+  --progress-height: 6px;
+  --progress-radius: 999px;
+  --progress-marker-size: 15px;
+  --progress-color: var(--app-accent, #1d9bf0);
+  --progress-track: color-mix(in srgb, var(--text-muted, #888) 18%, transparent);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  width: 100%;
+  min-width: 0;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: var(--font-size-12);
+    color: var(--text-muted, #888);
+  }
+
+  &__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__hint {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__track {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: var(--progress-height);
+    border-radius: var(--progress-radius);
+    background-color: var(--progress-track);
+    overflow: hidden;
+  }
+
+  &__fill {
+    position: relative;
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    overflow: hidden;
+    background-color: var(--progress-color);
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  &__fill--gradient {
+    background-image: linear-gradient(90deg, color-mix(in srgb, var(--progress-color) 45%, transparent), var(--progress-color));
+  }
+
+  &__fill--animated::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+    animation: progressSheen 2.4s ease-in-out infinite;
+  }
+
+  &__fill--indeterminate {
+    width: 35%;
+    animation: progressShuttle 1.4s ease-in-out infinite;
+  }
+
+  // Outside the track, which clips; absolute so the column gap never counts it
+  &__sparkles {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: var(--progress-height);
+    pointer-events: none;
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+
+    span {
+      position: absolute;
+      top: 50%;
+      right: -1px;
+      width: 3px;
+      height: 3px;
+      border-radius: 999px;
+      background-color: color-mix(in srgb, #fff 70%, var(--progress-color));
+      box-shadow: 0 0 5px 1px color-mix(in srgb, var(--progress-color) 85%, transparent);
+      opacity: 0;
+      animation: progressSpark 1.8s ease-out infinite;
+
+      &:nth-child(2) {
+        width: 2px;
+        height: 2px;
+        --spark-x: 9px;
+        --spark-y: 5px;
+        animation-duration: 2.4s;
+        animation-delay: 0.7s;
+      }
+
+      &:nth-child(3) {
+        width: 2px;
+        height: 2px;
+        --spark-x: 12px;
+        --spark-y: -3px;
+        animation-duration: 2.1s;
+        animation-delay: 1.3s;
+      }
+    }
+  }
+
+  // With a marker the lights emit from the disc's far side, not behind it
+  &--marked &__sparkles span {
+    right: calc(-1px - var(--progress-marker-size) / 2);
+  }
+
+  &__marker {
+    position: absolute;
+    bottom: calc(var(--progress-height) / 2);
+    left: clamp(calc(var(--progress-marker-size) / 2), var(--progress-fill, 0%), calc(100% - var(--progress-marker-size) / 2));
+    display: grid;
+    place-items: center;
+    width: var(--progress-marker-size);
+    height: var(--progress-marker-size);
+    border-radius: 999px;
+    overflow: hidden;
+    background-color: var(--surface-muted, #1a1a1a);
+    color: var(--progress-color);
+    box-shadow:
+      0 0 0 2px var(--progress-color),
+      0 1px 4px rgba(0, 0, 0, 0.35);
+    transform: translate(-50%, 50%);
+    pointer-events: none;
+    transition: left 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__fill {
+      transition: none;
+
+      &::after {
+        animation: none;
+      }
+    }
+
+    &__marker {
+      transition: none;
+    }
+
+    // The shuttle is the only thing saying "working", so it slows rather than stops
+    &__fill--indeterminate {
+      animation-duration: 3s;
+    }
+
+    &__sparkles {
+      display: none;
+    }
+  }
+}
+
+@keyframes progressSheen {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes progressSpark {
+  0% {
+    opacity: 0;
+    transform: translate(0, -50%) scale(0.6);
+  }
+
+  18% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--spark-x, 7px), calc(-50% + var(--spark-y, -5px))) scale(1);
+  }
+}
+
+@keyframes progressShuttle {
+  0% {
+    transform: translateX(-110%);
+  }
+
+  100% {
+    transform: translateX(310%);
+  }
+}

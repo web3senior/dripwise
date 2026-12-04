@@ -1,0 +1,23 @@
+// Wrapper carries the accessible label; loading-dev sizes the svg itself.
+.spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.content-spinner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.page-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 12rem;
+  padding: 1.5rem;
+}

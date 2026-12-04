@@ -1,0 +1,61 @@
+.toggle {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+
+  &:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+    background: var(--hover);
+  }
+}
+
+// The option shown is the one the click leads to. System scheme first, then the meta override
+// wins through :root:has(), which outranks the media query on specificity.
+.toggle__option--to-dark,
+.toggle__option--to-light {
+  display: inline-flex;
+}
+
+.toggle__option--to-light {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .toggle__option--to-dark {
+    display: none;
+  }
+
+  .toggle__option--to-light {
+    display: inline-flex;
+  }
+}
+
+:global(:root:has(> head > meta[name='color-scheme'][content='light'])) {
+  .toggle__option--to-dark {
+    display: inline-flex;
+  }
+
+  .toggle__option--to-light {
+    display: none;
+  }
+}
+
+:global(:root:has(> head > meta[name='color-scheme'][content='dark'])) {
+  .toggle__option--to-dark {
+    display: none;
+  }
+
+  .toggle__option--to-light {
+    display: inline-flex;
+  }
+}

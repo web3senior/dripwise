@@ -1,0 +1,47 @@
+.header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 10;
+  border-block-end: 1px solid transparent;
+  background: color-mix(in oklab, var(--bg) 82%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px);
+
+  &--app {
+    border-block-end-color: var(--border);
+  }
+}
+
+.header__inner {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  max-inline-size: var(--page-max);
+  margin-inline: auto;
+  padding: 0.875rem var(--page-gutter);
+}
+
+.header__nav {
+  display: none;
+  gap: 1.75rem;
+
+  @media (width >= 48rem) {
+    display: flex;
+  }
+}
+
+.header__link {
+  color: var(--text-muted);
+  font-size: var(--font-size-14);
+  transition: color 0.2s ease;
+
+  &:hover {
+    color: var(--text);
+  }
+}
+
+.header__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-inline-start: auto;
+}

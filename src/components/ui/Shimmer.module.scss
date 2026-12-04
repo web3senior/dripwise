@@ -1,0 +1,6 @@
+@use '@/styles/components/shimmer' as *;
+
+.shimmer {
+  @include shimmer;
+  border-radius: 4px;
+}

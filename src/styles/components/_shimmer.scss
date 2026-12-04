@@ -1,0 +1,74 @@
+@mixin shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--surface-muted);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    // A shared viewport-sized canvas keeps the band broad and its speed steady
+    // across avatar circles, short labels, and full-width body lines.
+    background-image: linear-gradient(
+      110deg,
+      transparent 20%,
+      color-mix(in srgb, var(--shimmer-glint) 40%, transparent) 40%,
+      var(--shimmer-glint) 50%,
+      color-mix(in srgb, var(--shimmer-glint) 40%, transparent) 60%,
+      transparent 80%
+    );
+    background-size: 400px 100vh;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    background-position: -400px 0;
+    animation: shimmer-sweep 4s linear infinite;
+    pointer-events: none;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+      background-image: none;
+    }
+  }
+}
+
+// A band of $glint gliding through $base text. The band starts and ends off the text, so
+// the loop has a rest between passes.
+// --text is as dim as --text-muted in the dark theme, so the glint reads --foreground.
+@mixin text-shimmer($base: var(--text-muted), $glint: var(--foreground)) {
+  color: $base;
+
+  @supports (background-clip: text) {
+    color: transparent;
+    background-image: linear-gradient(90deg, $base 0%, $base 42%, $glint 50%, $base 58%, $base 100%);
+    background-size: 300% 100%;
+    background-position: 100% 0;
+    background-repeat: no-repeat;
+    background-clip: text;
+    animation: text-shimmer-sweep 2.4s linear infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
+  @keyframes text-shimmer-sweep {
+    to {
+      background-position: 0 0;
+    }
+  }
+}
+
+@keyframes shimmer-sweep {
+  from {
+    background-position: -400px 0;
+  }
+
+  to {
+    background-position: calc(100vw + 400px) 0;
+  }
+}
+
+.shimmer {
+  @include shimmer;
+}

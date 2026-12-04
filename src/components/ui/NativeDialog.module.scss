@@ -1,0 +1,81 @@
+.dialog {
+  // UA styles center a modal dialog via inset: 0 + margin: auto, but the app's global
+  // `* { margin: 0 }` reset wipes the margin — restate it. Everything else here is the
+  // enter/exit animation and backdrop; content chrome is the consumer's.
+  margin: auto;
+  opacity: 0;
+  // Fade plus a 2px rise, no scale — same motion NativePopover uses. A dialog scaling up
+  // sweeps its edges several pixels across the frozen page behind it, which reads as the
+  // page moving; 2px of travel toward the resting spot reads as "appearing" instead.
+  // Kept on `transform` (not the `translate` property) so DialogSheet's docked-sheet
+  // override replaces this motion outright rather than stacking 2px onto it.
+  transform: translateY(2px);
+  // margin:auto centering usually lands the dialog on a fractional y offset. The
+  // enter transition rasterizes it on a compositor layer with one subpixel snap;
+  // if that layer is dropped once the transition ends, the first hover repaint
+  // (e.g. a Cancel button's color change) re-rasterizes with a different snap and
+  // the whole dialog hops 1px. Pinning the layer keeps the snap stable for the
+  // dialog's entire open life.
+  will-change: transform;
+  transition:
+    opacity 0.13s ease,
+    transform 0.13s ease,
+    overlay 0.13s ease allow-discrete,
+    display 0.13s ease allow-discrete;
+
+  &[open] {
+    opacity: 1;
+    transform: none;
+  }
+
+  // Flat dim, no blur: a backdrop-filter re-blurs the whole viewport on every repaint
+  // behind it (videos, GIFs, the open animation itself), which made modals feel slow.
+  &::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    transition:
+      opacity 0.13s ease,
+      overlay 0.13s ease allow-discrete,
+      display 0.13s ease allow-discrete;
+  }
+
+  &[open]::backdrop {
+    opacity: 1;
+  }
+
+  // appear="zoom": a quick, soft scale from 96% on a strong ease-out, in on open and back
+  // out on close (pair with onExited if the consumer unmounts). The backdrop fades on the
+  // same clock so the two arrive and leave together.
+  &--zoom {
+    transform: scale(0.96);
+    transition:
+      opacity 0.18s cubic-bezier(0.2, 0, 0, 1),
+      transform 0.18s cubic-bezier(0.2, 0, 0, 1),
+      overlay 0.18s ease allow-discrete,
+      display 0.18s ease allow-discrete;
+
+    &::backdrop {
+      transition:
+        opacity 0.18s ease,
+        overlay 0.18s ease allow-discrete,
+        display 0.18s ease allow-discrete;
+    }
+  }
+}
+
+@supports (transition-behavior: allow-discrete) {
+  @starting-style {
+    .dialog[open] {
+      opacity: 0;
+      transform: translateY(2px);
+    }
+
+    .dialog--zoom[open] {
+      transform: scale(0.96);
+    }
+
+    .dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}

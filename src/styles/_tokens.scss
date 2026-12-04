@@ -1,0 +1,106 @@
+// ==========================================================================
+// Design tokens
+// Raw light/dark values live in their own properties; the semantic tokens pick
+// between them with light-dark(), so every color follows `color-scheme`.
+// The theme toggle only rewrites <meta name="color-scheme">; the :has() rules
+// below map that meta back onto the property so the cascade follows it.
+// ==========================================================================
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name='color-scheme'][content='dark']) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name='color-scheme'][content='light']) {
+    color-scheme: light;
+  }
+
+  // --- Palette: warm paper and ink, one deep green accent ---
+  --paper-light: #f6f4ef;
+  --paper-dark: #0d0d0c;
+  --card-light: #fffefb;
+  --card-dark: #151513;
+  --well-light: #eeebe4;
+  --well-dark: #1c1c1a;
+  --ink-light: #151513;
+  --ink-dark: #edeae3;
+  --ink-muted-light: #6b675f;
+  --ink-muted-dark: #958f85;
+  --ink-faint-light: #9a958b;
+  --ink-faint-dark: #6a655d;
+  --rule-light: rgb(21 21 19 / 0.09);
+  --rule-dark: rgb(237 234 227 / 0.09);
+  --rule-strong-light: rgb(21 21 19 / 0.18);
+  --rule-strong-dark: rgb(237 234 227 / 0.18);
+  --accent-light: #1f4d3b;
+  --accent-dark: #b7d6c1;
+  --on-accent-light: #f6f4ef;
+  --on-accent-dark: #0d0d0c;
+  --accent-soft-light: #e3ebe5;
+  --accent-soft-dark: #1d2a23;
+  --up-light: #2c6a4c;
+  --up-dark: #8fc7a2;
+  --down-light: #a3433a;
+  --down-dark: #e48d81;
+  --amber-light: #8a5a12;
+  --amber-dark: #e0b46a;
+
+  // --- Semantic ---
+  --bg: light-dark(var(--paper-light), var(--paper-dark));
+  --surface: light-dark(var(--card-light), var(--card-dark));
+  --surface-muted: light-dark(var(--well-light), var(--well-dark));
+  --text: light-dark(var(--ink-light), var(--ink-dark));
+  --text-muted: light-dark(var(--ink-muted-light), var(--ink-muted-dark));
+  --text-faint: light-dark(var(--ink-faint-light), var(--ink-faint-dark));
+  --border: light-dark(var(--rule-light), var(--rule-dark));
+  --border-strong: light-dark(var(--rule-strong-light), var(--rule-strong-dark));
+  --accent: light-dark(var(--accent-light), var(--accent-dark));
+  --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
+  --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+  --up: light-dark(var(--up-light), var(--up-dark));
+  --down: light-dark(var(--down-light), var(--down-dark));
+  --amber: light-dark(var(--amber-light), var(--amber-dark));
+  --hover: light-dark(rgb(21 21 19 / 0.04), rgb(237 234 227 / 0.05));
+  --shimmer-glint: light-dark(rgb(21 21 19 / 0.06), rgb(237 234 227 / 0.06));
+
+  // --- Names the shared ui/ primitives (ported from Hup) read ---
+  --background: var(--bg);
+  --foreground: var(--text);
+  --app-accent: var(--accent);
+  --app-accent-text: var(--on-accent);
+  --status-success: var(--up);
+  --status-error: var(--down);
+  --status-warning: var(--amber);
+  --progress-color: var(--accent);
+  --progress-track: var(--surface-muted);
+  --toggle-active: var(--accent);
+  --tooltip-background: var(--text);
+  --tooltip-color: var(--bg);
+  --white: #fff;
+
+  // --- Type ---
+  --font-display: var(--font-instrument-serif), 'Times New Roman', serif;
+  --font-body: var(--font-geist), system-ui, sans-serif;
+  --font-numeric: var(--font-geist-mono), ui-monospace, monospace;
+  --font-size-12: 0.75rem;
+  --font-size-13: 0.8125rem;
+  --font-size-14: 0.875rem;
+  --font-size-16: 1rem;
+
+  // --- Shape & rhythm ---
+  --radius-sm: 0.5rem;
+  --radius: 0.875rem;
+  --radius-lg: 1.375rem;
+  --global-border-radius: var(--radius);
+  --page-max: 72rem;
+  --page-gutter: clamp(1.25rem, 0.5rem + 3vw, 3rem);
+  // light-dark() only takes colors, so the shadow switches its color, not its geometry
+  --shadow-ink: light-dark(rgb(21 21 19 / 0.1), rgb(0 0 0 / 0.55));
+  --shadow-soft: 0 1px 2px var(--shadow-ink), 0 16px 40px -18px var(--shadow-ink);
+
+  // --- Native UI ---
+  accent-color: var(--accent);
+  scrollbar-color: var(--border-strong) transparent;
+}
