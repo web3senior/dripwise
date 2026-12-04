@@ -72,6 +72,12 @@
   }
 }
 
+.feed__links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+}
+
 .feed__link {
   display: inline-flex;
   align-items: center;

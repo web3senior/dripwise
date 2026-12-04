@@ -55,7 +55,7 @@ const publish = async (ctx, record) => {
   ctx.log(record)
   if (ctx.chain && ctx.setup?.ledgerTopicId) {
     try {
-      return await ctx.chain.publish({ client: ctx.client, topicId: ctx.setup.ledgerTopicId, record })
+      return await ctx.chain.publish({ kit: ctx.kit, topicId: ctx.setup.ledgerTopicId, record })
     } catch (error) {
       ctx.log({ type: 'error', at: Date.now(), stage: 'hcs', message: error.message })
     }
@@ -65,20 +65,20 @@ const publish = async (ctx, record) => {
 
 /** Pull from the user's allowance and swap, refunding them if the swap fails after the pull */
 const executeBuy = async (ctx, { owner, token, fee, tinybar, alreadyFunded = false }) => {
-  const { chain, client, config, network } = ctx
+  const { chain, client, config, network, kit } = ctx
   const fees = []
   let pull = null
   if (!alreadyFunded) {
-    pull = await chain.pullFromAllowance({ client, ownerId: owner, agentId: config.agentAccountId, tinybar })
+    pull = await chain.pullFromAllowance({ kit, client, ownerId: owner, agentId: config.agentAccountId, tinybar })
     fees.push(pull.feeHbar)
   }
   const recipientEvm = (await chain.evmAddressOf(network, owner)) ?? toEvmAddress(owner)
   try {
-    const swap = await chain.swapHbarForToken({ client, network, token, fee, tinybar, recipientEvm, maxSlippage: config.engine.maxSlippage })
+    const swap = await chain.swapHbarForToken({ kit, token, fee, tinybar, recipientEvm, maxSlippage: config.engine.maxSlippage })
     fees.push(swap.feeHbar)
     return { ok: true, pullTx: pull?.txId ?? null, swapTx: swap.txId, amountOut: swap.amountOut, feesHbar: fees.reduce((a, b) => a + b, 0) }
   } catch (error) {
-    const refund = await chain.refundOwner({ client, ownerId: owner, agentId: config.agentAccountId, tinybar }).catch(() => null)
+    const refund = await chain.refundOwner({ kit, ownerId: owner, tinybar }).catch(() => null)
     return { ok: false, error: error.message, pullTx: pull?.txId ?? null, refundTx: refund?.txId ?? null, feesHbar: fees.reduce((a, b) => a + b, 0) }
   }
 }
@@ -217,7 +217,7 @@ const runPlan = async (ctx, { plan, state, prices, hbar, newsCache }) => {
       }
     } else if (record.outcome === 'approval' && ctx.chain) {
       const scheduled = await ctx.chain.scheduleOwnerTransfer({
-        client: ctx.client,
+        kit: ctx.kit,
         ownerId: plan.owner,
         agentId: ctx.config.agentAccountId,
         tinybar,
@@ -248,6 +248,8 @@ const runPlan = async (ctx, { plan, state, prices, hbar, newsCache }) => {
 export const runCycle = async (ctx) => {
   const state = loadState()
   const hbar = await hbarUsd(ctx.network)
+  // The Agent Kit spend policy refuses any single HBAR movement worth more than this
+  ctx.kit?.setMaxUsd(ctx.config.engine.maxActionUsd, hbar)
   const prices = await samplePrices({ network: ctx.network, tokens: ctx.tokens, state, hbar })
   await settleApprovals(ctx, state, hbar)
 

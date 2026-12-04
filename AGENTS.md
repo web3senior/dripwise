@@ -49,6 +49,9 @@ Dripwise is an AI agent that dollar-cost averages into tokens on Hedera, sizing 
 * Sizing rules (`policy.js`) and guards (`guard.js`) are pure and fully tested. Guards may only shrink or hold a buy. Any rule change needs a test and a README table update.
 * Code shared by the agent and the site lives in `src/lib` with no `@/` imports and no `server-only` (`sentiment.js`, `ledgerModel.js`, `plans.js`).
 * Every agent action is published to HCS with its reasons and costs. Never act silently.
+* Every transaction the agent signs goes through the Hedera Agent Kit (`agent/hedera/kit.js`): use a core tool, or add a `BaseTransactionTool` to `agent/hedera/plugin.js`. Never build and execute a raw SDK transaction from the agent, or it skips the spend policy and the audit hook.
+* `kit.run()` throws on failure (the kit itself returns failures as results). New money-moving tools go in `MONEY_TOOLS` so the policy and the audit hook cover them.
+* `agent/test/kit.test.js` checks the built transactions offline in `AgentMode.RETURN_BYTES`; extend it with any new tool.
 
 ## Data
 * Users never touch a terminal. Plans are messages on the open plans topic, owned by the paying wallet; `src/lib/plans.js` clamps every field, so a hand-written message can never exceed what the form allows.

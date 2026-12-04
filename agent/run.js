@@ -25,15 +25,16 @@ const log = (record) => console.log(JSON.stringify(record))
 
 /** Hedera functions, gathered so the loop can run without them in dry-run */
 const loadChain = async () => {
-  const [{ createAgentClient }, swap, schedule, hcs, mirror] = await Promise.all([
+  const [{ createAgentClient }, { createKit }, swap, schedule, hcs, mirror] = await Promise.all([
     import('./hedera/client.js'),
+    import('./hedera/kit.js'),
     import('./hedera/swap.js'),
     import('./hedera/schedule.js'),
     import('./hedera/hcs.js'),
     import('./hedera/mirror.js'),
   ])
   const { client, key } = createAgentClient(network, config)
-  return { client, key, chain: { ...swap, ...schedule, ...hcs, ...mirror } }
+  return { client, key, createKit, chain: { ...swap, ...schedule, ...hcs, ...mirror } }
 }
 
 /** A fetch that pays x402 invoices from the agent's own Hedera account */
@@ -54,8 +55,12 @@ const loadX402Fetch = async (key) => {
   }
 }
 
-const { client, key, chain } = dryRun ? { client: null, key: null, chain: null } : await loadChain()
-const setup = dryRun ? null : await ensureSetup({ network, config, client, key, log })
+const { client, key, chain, createKit } = dryRun ? { client: null, key: null, chain: null, createKit: null } : await loadChain()
+// Setup creates the topics through the kit, then the working kit audits to the new audit topic
+const kitFor = (auditTopicId) => createKit({ client, agentAccountId: config.agentAccountId, network, auditTopicId })
+const setup = dryRun ? null : await ensureSetup({ network, config, kit: kitFor(null), log })
+const kit = dryRun ? null : kitFor(setup.auditTopicId)
+if (kit) log({ type: 'kit', at: Date.now(), tools: kit.tools, auditTopicId: setup.auditTopicId })
 const ctx = {
   config,
   setup,
@@ -63,6 +68,7 @@ const ctx = {
   tokens,
   chain,
   client,
+  kit,
   model: createModelClient(),
   x402Fetch: await loadX402Fetch(key),
   log,

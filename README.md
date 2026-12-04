@@ -28,18 +28,26 @@ Plain DCA spends the same amount every time. Dripwise varies each buy: more on c
 
 ## What it does onchain
 
-| Step | Hedera feature |
-|---|---|
-| User saves a plan | A message on the open plans topic; the wallet that paid for it (`payer_account_id`) is the plan's owner, so there is no login |
-| User grants a budget | `AccountAllowanceApproveTransaction` (native HBAR allowance, revocable) |
-| User enables the token | `TokenAssociateTransaction`, once per token |
-| Agent pulls one buy's worth | `TransferTransaction.addApprovedHbarTransfer` |
-| Agent buys the token | SaucerSwap V2 `multicall(exactInput, refundETH)`, tokens delivered straight to the user |
-| Large buy needs the user | `ScheduleCreateTransaction`; the user signs from the dashboard with `ScheduleSignTransaction` |
-| Every decision is recorded | `TopicMessageSubmitTransaction` to the ledger topic (only the agent's key can write) |
-| User pauses or edits | A new plan message from the same wallet; the newest one wins |
-| Agent identity | HCS-14 UAID, announced on the ledger topic and served at `/.well-known/agent.json` |
-| Pays for its own data (optional) | x402 on Hedera via `@x402/hedera`, from the agent's own account |
+Every transaction the agent signs goes through the **Hedera Agent Kit** (`@hashgraph/hedera-agent-kit`): the core consensus and account tools, plus a custom Dripwise plugin for the SaucerSwap buy. The agent calls the tools straight from its rules, with no chat loop. Two kit features guard every money-moving call:
+
+- **Dripwise Spend Policy** (a kit `AbstractPolicy`) refuses, before any transaction is built, an HBAR movement worth more than `DRIPWISE_MAX_ACTION_USD`, and any allowance pull that pays someone other than the agent.
+- **`HcsAuditTrailHook`** writes each money-moving tool call to a public audit topic, linked from the dashboard.
+
+| Step | Hedera feature | Agent Kit tool |
+|---|---|---|
+| User saves a plan | A message on the open plans topic; the wallet that paid for it (`payer_account_id`) is the plan's owner, so there is no login | (user's wallet) |
+| User grants a budget | `AccountAllowanceApproveTransaction` (native HBAR allowance, revocable) | (user's wallet) |
+| User enables the token | `TokenAssociateTransaction`, once per token | (user's wallet) |
+| Agent pulls one buy's worth | `TransferTransaction.addApprovedHbarTransfer` | `transfer_hbar_with_allowance_tool` |
+| Agent buys the token | SaucerSwap V2 `multicall(exactInput, refundETH)`, tokens delivered straight to the user | `dripwise_saucerswap_buy_tool` (custom plugin) |
+| Large buy needs the user | `ScheduleCreateTransaction`; the user signs from the dashboard with `ScheduleSignTransaction` | `transfer_hbar_tool` with `schedulingParams` |
+| Every decision is recorded | `TopicMessageSubmitTransaction` to the ledger topic (only the agent's key can write) | `submit_topic_message_tool` |
+| User pauses or edits | A new plan message from the same wallet; the newest one wins | (user's wallet) |
+| Failed swap refund | `TransferTransaction` back to the user | `transfer_hbar_tool` |
+| First-run topics | `TopicCreateTransaction` (ledger, plans, audit) | `create_topic_tool` |
+| Audit trail | Every money-moving tool call, on its own topic | `HcsAuditTrailHook` |
+| Agent identity | HCS-14 UAID, announced on the ledger topic and served at `/.well-known/agent.json` | `submit_topic_message_tool` |
+| Pays for its own data (optional) | x402 on Hedera via `@x402/hedera`, from the agent's own account | |
 
 ## How it decides
 
@@ -83,10 +91,10 @@ agent/
   run.js                 entry: loop forever, --once, --dry-run
   config.js, tokens.json operator settings and the tokens users can pick
   core/                  brain: stats, policy, guard, news, state, multi-user loop, first-run setup
-  hedera/                adapter: network constants, quotes, swap, schedule, HCS, mirror reads
+  hedera/                adapter: Agent Kit setup (kit.js), the Dripwise kit plugin (plugin.js), quotes, swap, schedule, HCS, mirror reads
   scripts/               probe-prices
   data/                  setup.json (topic IDs, UAID) and state.json, written by the agent
-  test/                  node:test suites (policy, guards, news parsing, ledger)
+  test/                  node:test suites (policy, guards, news parsing, ledger, Agent Kit transactions offline)
 backtest/                replay + cached price data + results.json
 src/
   app/                   landing, /dashboard, /api/account, /api/sentiment, /.well-known/agent.json
@@ -114,7 +122,7 @@ cp .env.example .env.local
 
 1. Create one testnet account at [portal.hedera.com](https://portal.hedera.com) (ECDSA) and put its ID and key in `DRIPWISE_AGENT_ACCOUNT_ID` and `DRIPWISE_AGENT_PRIVATE_KEY`. It pays the network fees for every user's buys and never holds their money.
 2. Add `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (cloud.reown.com) and `AIMLAPI_API_KEY`.
-3. `pnpm agent`. On its first run it creates the ledger and plans topics and the HCS-14 identity by itself and saves them to `agent/data/setup.json`, which the site reads.
+3. `pnpm agent`. On its first run it creates the ledger, plans and audit topics (through the Agent Kit) and the HCS-14 identity by itself and saves them to `agent/data/setup.json`, which the site reads.
 
 `pnpm agent:dry` runs one cycle on a sample plan without sending anything; `pnpm agent:probe` checks the tokens have SaucerSwap pools. Production: `pnpm build && pm2 start ecosystem.config.cjs` runs the agent and the site as two processes from the same folder.
 

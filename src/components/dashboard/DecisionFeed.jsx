@@ -26,15 +26,23 @@ const sentimentLabel = (score) => {
 /** Each row is one HCS message: what the agent saw, what it chose and why. */
 export default function DecisionFeed({ decisions, agent, title = 'Decisions', showOwner = false, empty, className }) {
   const topicLink = topicUrl(agent.hashscan, agent.topicId)
+  const auditLink = topicUrl(agent.hashscan, agent.auditTopicId)
 
   return (
     <Panel
       title={title}
       aside={
         topicLink ? (
-          <a href={topicLink} target="_blank" rel="noreferrer" className={styles.feed__link}>
-            HCS topic {agent.topicId} <ArrowUpRightIcon size={12} aria-hidden="true" />
-          </a>
+          <span className={styles.feed__links}>
+            <a href={topicLink} target="_blank" rel="noreferrer" className={styles.feed__link}>
+              HCS topic {agent.topicId} <ArrowUpRightIcon size={12} aria-hidden="true" />
+            </a>
+            {auditLink && (
+              <a href={auditLink} target="_blank" rel="noreferrer" className={styles.feed__link}>
+                Agent Kit audit trail <ArrowUpRightIcon size={12} aria-hidden="true" />
+              </a>
+            )}
+          </span>
         ) : (
           'Recorded on HCS'
         )

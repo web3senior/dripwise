@@ -70,6 +70,7 @@ const settings = async () => {
     agentAccountId: setup.agentAccountId || process.env.DRIPWISE_AGENT_ACCOUNT_ID || null,
     topicId: setup.ledgerTopicId || process.env.DRIPWISE_LEDGER_TOPIC_ID || null,
     plansTopicId: setup.plansTopicId || process.env.DRIPWISE_PLANS_TOPIC_ID || null,
+    auditTopicId: setup.auditTopicId || null,
     uaid: setup.uaid || null,
     tokens: (tokens[network] ?? []).filter((token) => token.enabled !== false).map(({ symbol, name, tokenId }) => ({ symbol, name, tokenId })),
   }

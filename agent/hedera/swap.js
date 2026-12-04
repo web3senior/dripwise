@@ -1,91 +1,56 @@
 /**
- * Buying a token with the owner's HBAR, in two transactions the agent pays for:
- *   1. an approved transfer pulls the HBAR from the owner's account under their allowance, then
- *   2. SaucerSwap V2 `multicall(exactInput, refundETH)` swaps it with the owner as recipient,
+ * Buying a token with the owner's HBAR, in two transactions the agent pays for, both Hedera Agent
+ * Kit tools:
+ *   1. transfer_hbar_with_allowance_tool pulls the HBAR from the owner under their allowance, then
+ *   2. Dripwise's SaucerSwap tool (plugin.js) swaps it with the owner as recipient,
  * so the tokens land with the owner and never rest with the agent.
  */
 
-import { AccountId, ContractExecuteTransaction, ContractId, Hbar, HbarUnit, TransferTransaction } from '@hiero-ledger/sdk'
-import { ethers } from 'ethers'
-import { encodePath, quoteExactInput } from './quote.js'
+import { TransactionId, TransactionRecordQuery } from '@hiero-ledger/sdk'
+import { SAUCERSWAP_BUY_TOOL, TRANSFER_HBAR_TOOL, TRANSFER_HBAR_WITH_ALLOWANCE_TOOL } from './kit.js'
 import { toEvmAddress } from './network.js'
 
-const ROUTER_ABI = [
-  'function exactInput((bytes path, address recipient, uint256 deadline, uint256 amountIn, uint256 amountOutMinimum) params) payable returns (uint256 amountOut)',
-  'function refundETH() payable',
-  'function multicall(bytes[] data) payable returns (bytes[] results)',
-]
-const router = new ethers.Interface(ROUTER_ABI)
-
-// Generous for a single-hop V2 swap on Hedera; unused gas is mostly refunded
-const SWAP_GAS = 1_000_000
-
-/** Pull `tinybar` from the owner into the agent's account under the owner's HBAR allowance */
-export const pullFromAllowance = async ({ client, ownerId, agentId, tinybar }) => {
-  const response = await new TransferTransaction()
-    .addApprovedHbarTransfer(AccountId.fromString(ownerId), Hbar.from(-tinybar, HbarUnit.Tinybar))
-    .addHbarTransfer(AccountId.fromString(agentId), Hbar.from(tinybar, HbarUnit.Tinybar))
-    .setTransactionMemo('dripwise: pull budget')
-    .execute(client)
-  const record = await response.getRecord(client)
-  return { txId: response.transactionId.toString(), feeHbar: record.transactionFee.toBigNumber().toNumber() }
+/** The fee a transaction actually cost, from its record. Best effort: 0 when it can't be read. */
+const feeOf = async (client, txId) => {
+  try {
+    const record = await new TransactionRecordQuery().setTransactionId(TransactionId.fromString(txId)).execute(client)
+    return record.transactionFee.toBigNumber().toNumber()
+  } catch {
+    return 0
+  }
 }
 
-/**
- * Swap `tinybar` of the agent's HBAR for `token`, delivered to `recipientEvm`.
- * The minimum out is the live quote less `maxSlippage`, so a moved pool reverts instead of filling badly.
- */
-export const swapHbarForToken = async ({ client, network, token, fee, tinybar, recipientEvm, maxSlippage }) => {
-  const path = encodePath(network.whbarToken, fee, token.tokenId)
-  const quoted = await quoteExactInput(network, path, BigInt(tinybar))
-  if (!quoted || quoted === 0n) throw new Error(`No quote for ${token.symbol}`)
-  const minOut = (quoted * BigInt(Math.round((1 - maxSlippage) * 10_000))) / 10_000n
+/** Pull `tinybar` from the owner into the agent's account under the owner's HBAR allowance */
+export const pullFromAllowance = async ({ kit, client, ownerId, agentId, tinybar }) => {
+  const raw = await kit.run(TRANSFER_HBAR_WITH_ALLOWANCE_TOOL, {
+    sourceAccountId: ownerId,
+    transfers: [{ accountId: agentId, amount: tinybar / 1e8 }],
+    transactionMemo: 'dripwise: pull budget',
+  })
+  return { txId: raw.transactionId, feeHbar: await feeOf(client, raw.transactionId) }
+}
 
-  const params = {
-    path,
-    recipient: recipientEvm,
-    deadline: Math.floor(Date.now() / 1000) + 600,
-    amountIn: BigInt(tinybar),
-    amountOutMinimum: minOut,
-  }
-  const calls = [router.encodeFunctionData('exactInput', [params]), router.encodeFunctionData('refundETH')]
-  const data = router.encodeFunctionData('multicall', [calls])
-
-  const response = await new ContractExecuteTransaction()
-    .setContractId(ContractId.fromString(network.swapRouter))
-    .setGas(SWAP_GAS)
-    .setPayableAmount(Hbar.from(tinybar, HbarUnit.Tinybar))
-    .setFunctionParameters(ethers.getBytes(data))
-    .setTransactionMemo(`dripwise: buy ${token.symbol}`)
-    .execute(client)
-  const record = await response.getRecord(client)
-
-  // multicall returns bytes[]; the first entry is exactInput's amountOut
-  let amountOut = null
-  try {
-    const [results] = router.decodeFunctionResult('multicall', record.contractFunctionResult.bytes)
-    amountOut = BigInt(ethers.AbiCoder.defaultAbiCoder().decode(['uint256'], results[0])[0])
-  } catch {
-    amountOut = quoted
-  }
-
-  return {
-    txId: response.transactionId.toString(),
-    feeHbar: record.transactionFee.toBigNumber().toNumber(),
-    amountOut: Number(amountOut) / 10 ** token.decimals,
-    quoted: Number(quoted) / 10 ** token.decimals,
-  }
+/** Swap `tinybar` of the agent's HBAR for `token`, delivered to `recipientEvm` */
+export const swapHbarForToken = async ({ kit, token, fee, tinybar, recipientEvm, maxSlippage }) => {
+  const raw = await kit.run(SAUCERSWAP_BUY_TOOL, {
+    tokenId: token.tokenId,
+    symbol: token.symbol,
+    decimals: token.decimals,
+    fee,
+    tinybar,
+    recipientEvm,
+    maxSlippage,
+  })
+  return { txId: raw.transactionId, feeHbar: raw.feeHbar, amountOut: raw.amountOut, quoted: raw.quoted }
 }
 
 /** Hands HBAR back to the owner when a swap fails after the pull, so a failure never strands funds */
-export const refundOwner = async ({ client, ownerId, agentId, tinybar }) => {
-  const response = await new TransferTransaction()
-    .addHbarTransfer(AccountId.fromString(agentId), Hbar.from(-tinybar, HbarUnit.Tinybar))
-    .addHbarTransfer(AccountId.fromString(ownerId), Hbar.from(tinybar, HbarUnit.Tinybar))
-    .setTransactionMemo('dripwise: refund failed buy')
-    .execute(client)
-  await response.getReceipt(client)
-  return { txId: response.transactionId.toString() }
+export const refundOwner = async ({ kit, ownerId, tinybar }) => {
+  const raw = await kit.run(TRANSFER_HBAR_TOOL, {
+    transfers: [{ accountId: ownerId, amount: tinybar / 1e8 }],
+    transactionMemo: 'dripwise: refund failed buy',
+  })
+  return { txId: raw.transactionId }
 }
 
 export { toEvmAddress }

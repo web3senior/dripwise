@@ -42,6 +42,9 @@ export const loadConfig = ({ requireAccount = true } = {}) => ({
     minBuyUsd: number('DRIPWISE_MIN_BUY_USD', 1),
     // The operator pays the network fees for every user's buys, so cap how many plans run
     maxUsers: number('DRIPWISE_MAX_USERS', 25),
+    // Hard ceiling on any one HBAR movement, enforced by the Agent Kit spend policy. The largest
+    // plan buy is $500 at 3×, so honest buys never reach it; a bug or a bad price feed would.
+    maxActionUsd: number('DRIPWISE_MAX_ACTION_USD', 1500),
   },
   news: {
     x402Url: process.env.DRIPWISE_NEWS_X402_URL || null,
