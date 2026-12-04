@@ -1,0 +1,93 @@
+/**
+ * Dripwise agent entry.
+ *   pnpm agent            run forever, sampling every DRIPWISE_SAMPLE_MINUTES
+ *   pnpm agent:once       one cycle with a buy, then exit
+ *   --dry-run             decide and print, but send nothing onchain
+ */
+
+import { loadConfig, loadTokens } from './config.js'
+import { getNetwork } from './hedera/network.js'
+import { runCycle } from './core/loop.js'
+import { createModelClient } from '../src/lib/sentiment.js'
+
+const args = new Set(process.argv.slice(2))
+const once = args.has('--once')
+const dryRun = args.has('--dry-run') || process.env.DRIPWISE_DRY_RUN === '1'
+
+const network = getNetwork()
+const config = loadConfig({ requireAccounts: !dryRun })
+const tokens = loadTokens(network.name)
+
+const log = (record) => console.log(JSON.stringify(record))
+
+/** Hedera functions, gathered so the loop can run without them in dry-run */
+const loadChain = async () => {
+  const [{ createAgentClient }, swap, schedule, hcs, mirror] = await Promise.all([
+    import('./hedera/client.js'),
+    import('./hedera/swap.js'),
+    import('./hedera/schedule.js'),
+    import('./hedera/hcs.js'),
+    import('./hedera/mirror.js'),
+  ])
+  const { client, key } = createAgentClient(network, config)
+  return { client, key, chain: { ...swap, ...schedule, ...hcs, ...mirror } }
+}
+
+/** A fetch that pays x402 invoices from the agent's own Hedera account */
+const loadX402Fetch = async (key) => {
+  if (!config.news.x402Url || !key) return null
+  try {
+    const [{ x402Client, wrapFetchWithPayment }, { createClientHederaSigner }, { ExactHederaScheme }] = await Promise.all([
+      import('@x402/fetch'),
+      import('@x402/hedera'),
+      import('@x402/hedera/exact/client'),
+    ])
+    const signer = createClientHederaSigner(config.agentAccountId, key, { network: `hedera:${network.name}` })
+    const client = new x402Client().register('hedera:*', new ExactHederaScheme(signer))
+    return wrapFetchWithPayment(fetch, client)
+  } catch (error) {
+    log({ type: 'error', at: Date.now(), stage: 'x402', message: `x402 unavailable, using free feeds: ${error.message}` })
+    return null
+  }
+}
+
+const { client, key, chain } = dryRun ? { client: null, key: null, chain: null } : await loadChain()
+const ctx = {
+  config,
+  network,
+  tokens,
+  chain,
+  client,
+  model: createModelClient(),
+  x402Fetch: await loadX402Fetch(key),
+  log,
+}
+
+log({ type: 'start', at: Date.now(), network: network.name, dryRun, tokens: tokens.map((token) => token.symbol), sentiment: Boolean(ctx.model) })
+
+const cycle = async (forceBuy = false) => {
+  try {
+    await runCycle({ ...ctx, forceBuy })
+  } catch (error) {
+    log({ type: 'error', at: Date.now(), stage: 'cycle', message: error.message })
+  }
+}
+
+if (once) {
+  await cycle(true)
+  client?.close()
+} else {
+  let timer = null
+  const tick = async () => {
+    await cycle()
+    timer = setTimeout(tick, config.plan.sampleMinutes * 60_000)
+  }
+  const stop = () => {
+    clearTimeout(timer)
+    client?.close()
+    process.exit(0)
+  }
+  process.on('SIGINT', stop)
+  process.on('SIGTERM', stop)
+  tick()
+}

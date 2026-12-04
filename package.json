@@ -6,12 +6,30 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "agent": "node --env-file-if-exists=.env.local agent/run.js",
+    "agent:once": "node --env-file-if-exists=.env.local agent/run.js --once",
+    "agent:test": "node --test agent/test/",
+    "backtest": "node backtest/run.js",
+    "agent:dry": "node --env-file-if-exists=.env.local agent/run.js --once --dry-run",
+    "agent:probe": "node --env-file-if-exists=.env.local agent/scripts/probe-prices.js",
+    "agent:topics": "node --env-file=.env.local agent/scripts/create-topics.js",
+    "agent:identity": "node --env-file=.env.local agent/scripts/register-identity.js"
   },
   "dependencies": {
+    "@hashgraph/hedera-wallet-connect": "^2.1.3",
+    "@hashgraphonline/standards-sdk": "^0.1.192",
+    "@hiero-ledger/sdk": "^2.91.0",
     "@phosphor-icons/react": "^2.1.10",
+    "@walletconnect/modal": "^2.7.0",
+    "@walletconnect/sign-client": "^2.26.1",
+    "@walletconnect/utils": "^2.26.1",
+    "@x402/core": "^2.33.0",
+    "@x402/fetch": "^2.33.0",
+    "@x402/hedera": "^2.33.0",
     "clsx": "^2.1.1",
     "cube-motion": "^0.1.0",
+    "ethers": "^6.17.0",
     "loading-dev": "^0.3.8",
     "next": "16.5.0",
     "openai": "^7.69.0",
@@ -25,5 +43,6 @@
     "eslint-config-next": "16.5.0",
     "sass": "^1.108.2"
   },
-  "packageManager": "pnpm@12.14.0"
+  "packageManager": "pnpm@12.14.0",
+  "type": "module"
 }

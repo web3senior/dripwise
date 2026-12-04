@@ -1,5 +1,5 @@
 import Sparkline from '@/components/ui/Sparkline'
-import { previewDecisions, previewPerformance } from '@/lib/preview'
+import { exampleDecision } from '@/lib/preview'
 import { formatUsd } from '@/lib/format'
 import styles from './DecisionPreviewCard.module.scss'
 
@@ -14,8 +14,8 @@ const SIZES = [
 // The hero's illustration: one example decision, drawn from the same preview data the
 // dashboard uses and labelled as an example.
 export default function DecisionPreviewCard() {
-  const decision = previewDecisions[0]
-  const prices = previewPerformance.priceSeries
+  const decision = exampleDecision
+  const prices = decision.prices
 
   return (
     <figure className={styles.card}>
@@ -26,7 +26,7 @@ export default function DecisionPreviewCard() {
 
       <div className={styles.card__price}>
         <span className="num">{formatUsd(prices.at(-1))}</span>
-        <span className={styles.card__delta}>−6.1% vs 7-day mean</span>
+        <span className={styles.card__delta}>{(decision.deviation * 100).toFixed(1)}% vs recent mean</span>
       </div>
       <Sparkline values={prices} from="var(--text-faint)" to="var(--accent)" className={styles.card__spark} />
 
@@ -41,7 +41,7 @@ export default function DecisionPreviewCard() {
         </div>
         <div>
           <dt>Budget left</dt>
-          <dd className="num">{formatUsd(313.6)}</dd>
+          <dd className="num">{formatUsd(decision.budgetLeftUsd)}</dd>
         </div>
       </dl>
 

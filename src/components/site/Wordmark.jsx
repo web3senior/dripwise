@@ -2,7 +2,7 @@ import Link from 'next/link'
 import clsx from 'clsx'
 import styles from './Wordmark.module.scss'
 
-// A single drop over a serif wordmark: the brand is the name, the mark only punctuates it.
+// A single drop beside the wordmark: the brand is the name, the mark only punctuates it.
 export default function Wordmark({ className }) {
   return (
     <Link href="/" className={clsx(styles.wordmark, className)} aria-label="Dripwise home">

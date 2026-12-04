@@ -58,12 +58,31 @@
 .feed__action {
   font-weight: 500;
 
-  &--buy {
+  &--execute {
     color: var(--up);
   }
 
-  &--skip {
+  &--skip,
+  &--approval {
     color: var(--amber);
+  }
+
+  &--failed {
+    color: var(--down);
+  }
+}
+
+.feed__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 0.2em;
+
+  &:hover {
+    color: var(--text);
   }
 }
 

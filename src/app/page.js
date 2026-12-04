@@ -4,6 +4,8 @@ import SiteHeader from '@/components/site/SiteHeader'
 import SiteFooter from '@/components/site/SiteFooter'
 import Button from '@/components/ui/Button'
 import DecisionPreviewCard from '@/components/landing/DecisionPreviewCard'
+import BacktestChart from '@/components/landing/BacktestChart'
+import backtest from '../../backtest/results.json'
 import styles from './page.module.scss'
 
 const STEPS = [
@@ -143,6 +145,23 @@ export default function Home() {
               <pre className="num">{LEDGER_SAMPLE}</pre>
             </Reveal>
           </div>
+        </section>
+
+        <section id="backtest" className={styles.section}>
+          <header className={styles.section__head}>
+            <p className={styles.eyebrow}>Backtest</p>
+            <h2 className={styles.section__title}>A year of real prices.</h2>
+            <p className={styles.section__lede}>
+              The same sizing rules the agent runs, replayed on a year of daily closes against a plain $10-a-day DCA. It
+              was a falling year, so both lost money; Dripwise lost less per token by leaning into dips.
+            </p>
+          </header>
+          <BacktestChart results={backtest} />
+          <p className={styles.section__fine}>
+            Price rules only: there is no archive of what the agent would have read, so news is held neutral. Fees and
+            slippage are excluded for both. Dripwise spends more than plain DCA in a falling market, because it buys
+            the dips. Past results say little about the future.
+          </p>
         </section>
 
         <section className={styles.cta}>

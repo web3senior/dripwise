@@ -29,7 +29,7 @@ Dripwise is an AI agent that dollar-cost averages into tokens on Hedera, sizing 
 * **SCSS Modules only** (`Component.module.scss`), **BEM** class names, **`clsx`** for combining classes.
 * **Tokens:** `src/styles/_tokens.scss`. Colors are `light-dark()` pairs; never hardcode a hex in a component. Add a raw `--x-light`/`--x-dark` pair plus a semantic token instead.
 * **Theme:** the system preference is the default. `ThemeToggle` only rewrites `<meta name="color-scheme">`; `:root:has(meta…)` maps it to `color-scheme`. Do not add class-based `.dark` styling.
-* **Type:** Instrument Serif for display (`h1`–`h3`), Geist for body, Geist Mono with the `.num` class for every figure.
+* **Type:** the Next.js defaults only: Geist (`--font-geist-sans`) for headings and body, Geist Mono with the `.num` class for every figure. No other font families.
 * **Look:** quiet and premium. Warm paper and ink, one deep green accent, hairline borders, generous space. No gradients on surfaces, no drop shadows beyond `--shadow-soft`, no emoji in UI.
 
 ## Shared primitives (ported from Hup)
@@ -43,8 +43,16 @@ Dripwise is an AI agent that dollar-cost averages into tokens on Hedera, sizing 
 * Every AI route requires `Authorization: Bearer $AGENT_API_SECRET`. Never ship an unauthenticated proxy onto a paid key.
 * The model only scores news. Amounts come from plain, tested sizing rules, never from model output.
 
+## Agent
+* `agent/` is plain Node ESM (the package is `"type": "module"`), run with `node`, tested with `node --test agent/test/`.
+* `agent/core` is chain-agnostic and must not import from `agent/hedera`; the loop receives Hedera functions through `ctx.chain`.
+* Sizing rules (`policy.js`) and guards (`guard.js`) are pure and fully tested. Guards may only shrink or hold a buy. Any rule change needs a test and a README table update.
+* Code shared by the agent and the site lives in `src/lib` with no `@/` imports and no `server-only` (`sentiment.js`, `ledgerModel.js`).
+* Every agent action is published to HCS with its reasons and costs. Never act silently.
+
 ## Data
-* `src/lib/preview.js` is sample data. Any surface that renders it must say "Preview". Replace with HCS and Mirror Node reads as the agent lands.
+* The dashboard reads the HCS ledger through the mirror node (`src/lib/ledger.js`, cached 30s). Without `DRIPWISE_LOG_TOPIC_ID` it shows `src/lib/preview.js`, which is HCS-shaped and must be labeled "Preview".
+* Charts use the validated `--chart-*` tokens; rerun the dataviz palette validator if you change them.
 
 ## Words
 * **onchain / offchain**, never hyphenated.

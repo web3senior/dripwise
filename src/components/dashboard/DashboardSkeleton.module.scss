@@ -1,0 +1,29 @@
+.skeleton {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.skeleton__title {
+  inline-size: 14rem;
+  block-size: 3.5rem;
+  border-radius: var(--radius);
+}
+
+.skeleton__stats {
+  block-size: 9rem;
+  border-radius: var(--radius-lg);
+}
+
+.skeleton__grid {
+  display: grid;
+  gap: 1.5rem;
+
+  @media (width >= 62rem) {
+    grid-template-columns: 1.6fr 1fr;
+  }
+}
+
+.skeleton__panel {
+  block-size: 24rem;
+  border-radius: var(--radius-lg);
+}

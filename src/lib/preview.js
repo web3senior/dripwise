@@ -1,83 +1,101 @@
 /**
- * Sample data for the dashboard until the agent is connected. Every surface that renders it shows
- * a "Preview" label, so none of it can be mistaken for real activity. Replace with reads from the
- * agent's HCS topic and the Mirror Node.
+ * Sample data for when no HCS topic is configured. It is shaped exactly like the agent's HCS
+ * records so the dashboard runs it through the same ledger code; every surface that renders it
+ * shows a "Preview" label, so none of it can be mistaken for real activity.
  */
 
 const HOUR = 3600 * 1000
 const base = Date.UTC(2026, 11, 4, 12)
 
-export const previewAgent = {
-  account: '0.0.0000000',
-  network: 'testnet',
-  status: 'running',
-  cadenceHours: 6,
-  nextBuyAt: base + 2 * HOUR,
-  budget: { granted: 500, spent: 186.4, dailyCap: 40, approvalOver: 25 },
-  tokens: [
-    { symbol: 'HBAR', share: 0.6 },
-    { symbol: 'SAUCE', share: 0.25 },
-    { symbol: 'WETH', share: 0.15 },
-  ],
-}
+const SAUCE_PRICES = [0.00098, 0.00097, 0.00095, 0.00096, 0.00093, 0.00091, 0.00089, 0.00092, 0.00093, 0.0009]
 
-export const previewPerformance = {
-  invested: 186.4,
-  value: 194.9,
-  smartAvgPrice: 0.0812,
-  plainAvgPrice: 0.0839,
-  priceSeries: [0.091, 0.089, 0.087, 0.088, 0.084, 0.081, 0.079, 0.082, 0.083, 0.08, 0.078, 0.081, 0.084, 0.085],
-}
+const record = (sequence, body) => ({ sequence, consensusAt: String(body.at / 1000), body: { v: 1, ...body } })
 
-export const previewDecisions = [
-  {
-    id: 'd6',
+// Newest first, as the mirror node returns them
+export const previewMessages = [
+  record(7, {
+    type: 'decision',
+    id: 'p7',
     at: base - 1 * HOUR,
-    token: 'HBAR',
-    action: 'buy',
-    multiplier: 1.5,
-    usd: 15,
-    sentiment: 0.2,
-    reason: 'Price is 6% under its 7-day mean and the news is neutral, so this buy is 1.5× the base size.',
-  },
-  {
-    id: 'd5',
+    token: 'SAUCE',
+    priceUsd: 0.0009,
+    outcome: 'approval',
+    usd: 30,
+    multiplier: 3,
+    scheduleId: '0.0.0000000',
+    reasons: ['Price is 11.2% under its recent mean: a deep dip.', 'News is clearly positive (0.60).', 'Over the 25 USD approval limit, so it waits for the owner\'s signature.'],
+    sentiment: { score: 0.6, reason: 'A major wallet added native Hedera token support.' },
+    news: { source: 'rss', count: 4, top: 'Major wallet adds native Hedera token support' },
+  }),
+  record(6, {
+    type: 'decision',
+    id: 'p6',
     at: base - 7 * HOUR,
     token: 'SAUCE',
-    action: 'skip',
-    multiplier: 0,
-    usd: 0,
-    sentiment: -0.7,
-    reason: 'Reports of a liquidity incident on a Hedera DEX. Skipping until the story settles.',
-  },
-  {
-    id: 'd4',
+    priceUsd: 0.00093,
+    outcome: 'execute',
+    usd: 15,
+    multiplier: 1.5,
+    amountOut: 16129,
+    reasons: ['Price is 6.1% under its recent mean.', 'News is neutral (0.10).'],
+    sentiment: { score: 0.1, reason: 'Routine ecosystem updates, nothing material.' },
+    news: { source: 'rss-market', count: 9, top: 'Bitcoin steadies after a quiet week' },
+    costs: { aiUsd: 0.0004, feesHbar: 0.42 },
+  }),
+  record(5, {
+    type: 'decision',
+    id: 'p5',
     at: base - 13 * HOUR,
-    token: 'HBAR',
-    action: 'buy',
-    multiplier: 0.5,
-    usd: 5,
-    sentiment: 0.4,
-    reason: 'Up 11% in a day on positive council news. Buying half size rather than chasing the move.',
-  },
-  {
-    id: 'd3',
+    token: 'SAUCE',
+    priceUsd: 0.00092,
+    outcome: 'skip',
+    usd: 0,
+    multiplier: 0,
+    reasons: ['News is clearly negative (-0.70), so this buy is skipped.'],
+    sentiment: { score: -0.7, reason: 'Reports of an exploit on a Hedera DeFi protocol.' },
+    news: { source: 'rss', count: 3, top: 'Hedera DeFi protocol pauses after exploit report' },
+    costs: { aiUsd: 0.0004, feesHbar: 0 },
+  }),
+  record(4, {
+    type: 'decision',
+    id: 'p4',
     at: base - 19 * HOUR,
-    token: 'WETH',
-    action: 'buy',
-    multiplier: 1,
+    token: 'SAUCE',
+    priceUsd: 0.00096,
+    outcome: 'execute',
+    usd: 5,
+    multiplier: 0.5,
+    amountOut: 5208,
+    reasons: ['Price is 10.4% over its recent mean, so the agent buys less rather than chase it.', 'News is neutral (0.00).'],
+    sentiment: { score: 0, reason: 'No material news.' },
+    news: { source: 'rss-market', count: 7, top: 'Altcoins rally into the weekend' },
+    costs: { aiUsd: 0.0004, feesHbar: 0.41 },
+  }),
+  record(3, {
+    type: 'decision',
+    id: 'p3',
+    at: base - 25 * HOUR,
+    token: 'SAUCE',
+    priceUsd: 0.00098,
+    outcome: 'execute',
     usd: 10,
-    sentiment: 0,
-    reason: 'Nothing unusual in price or headlines. Base size.',
-  },
+    multiplier: 1,
+    amountOut: 10204,
+    reasons: ['Price is close to its recent mean.', 'News is neutral (0.10).'],
+    sentiment: { score: 0.1, reason: 'Nothing unusual.' },
+    news: { source: 'rss-market', count: 8, top: 'ETF flows flat for the week' },
+    costs: { aiUsd: 0.0004, feesHbar: 0.4 },
+  }),
 ]
 
-export const previewApprovals = [
-  {
-    id: 'a1',
-    token: 'HBAR',
-    usd: 30,
-    expiresAt: base + 20 * HOUR,
-    reason: 'A sharp 14% drop with no negative news behind it. The agent wants to buy 3× base, which is over your approval limit.',
-  },
-]
+/** The landing page's example decision and its price line */
+export const exampleDecision = {
+  token: 'SAUCE',
+  priceUsd: 0.00093,
+  deviation: -0.061,
+  multiplier: 1.5,
+  usd: 15,
+  reason: 'Price is 6.1% under its recent mean and the news is neutral, so this buy is 1.5× the base size.',
+  prices: SAUCE_PRICES,
+  budgetLeftUsd: 313.6,
+}

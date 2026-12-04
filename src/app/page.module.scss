@@ -31,6 +31,7 @@
 
   em {
     color: var(--accent);
+    font-style: normal;
   }
 }
 
@@ -73,6 +74,13 @@
 .section__lede {
   color: var(--text-muted);
   font-size: 1.0625rem;
+}
+
+.section__fine {
+  max-inline-size: 60ch;
+  margin-block-start: 1.25rem;
+  color: var(--text-faint);
+  font-size: var(--font-size-13);
 }
 
 // --- Steps ---
@@ -210,5 +218,6 @@
 
   em {
     color: var(--accent);
+    font-style: normal;
   }
 }

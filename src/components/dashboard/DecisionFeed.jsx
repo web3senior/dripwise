@@ -1,48 +1,84 @@
 import clsx from 'clsx'
+import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr'
 import EmptyState from '@/components/ui/EmptyState'
-import { formatRelative, formatUsd } from '@/lib/format'
+import RelativeTime from '@/components/ui/RelativeTime'
+import { formatAmount, formatUsd } from '@/lib/format'
+import { topicUrl, txUrl } from '@/lib/hashscan'
 import Panel from './Panel'
 import styles from './DecisionFeed.module.scss'
 
-const PREVIEW_NOW = Date.UTC(2026, 11, 4, 12)
-
-const sentimentLabel = (score) => {
-  if (score <= -0.3) return 'Negative'
-  if (score >= 0.3) return 'Positive'
-  return 'Neutral'
+const OUTCOME = {
+  execute: 'Bought',
+  approval: 'Asked you',
+  skip: 'Skipped',
+  failed: 'Failed',
 }
 
-/** Each row mirrors one HCS message: what the agent saw, what it chose and why. */
-export default function DecisionFeed({ decisions, className }) {
+const sentimentLabel = (score) => {
+  if (score <= -0.3) return 'negative'
+  if (score >= 0.3) return 'positive'
+  return 'neutral'
+}
+
+/** Each row is one HCS message: what the agent saw, what it chose and why. */
+export default function DecisionFeed({ decisions, agent, className }) {
+  const topicLink = topicUrl(agent.hashscan, agent.topicId)
+
   return (
-    <Panel title="Decisions" aside="Recorded on HCS" className={className}>
+    <Panel
+      title="Decisions"
+      aside={
+        topicLink ? (
+          <a href={topicLink} target="_blank" rel="noreferrer" className={styles.feed__link}>
+            HCS topic {agent.topicId} <ArrowUpRightIcon size={12} aria-hidden="true" />
+          </a>
+        ) : (
+          'Recorded on HCS'
+        )
+      }
+      className={className}
+    >
       {decisions.length === 0 ? (
         <EmptyState>No decisions yet. The first one lands at the next scheduled buy.</EmptyState>
       ) : (
         <ol className={styles.feed}>
           {decisions.map((decision) => (
-            <li key={decision.id} className={styles.feed__item}>
+            <li key={`${decision.id}-${decision.sequence}`} className={styles.feed__item}>
               <div className={styles.feed__meta}>
                 <span className={styles.feed__token}>{decision.token}</span>
-                <time className={styles.feed__time} dateTime={new Date(decision.at).toISOString()}>
-                  {formatRelative(decision.at, PREVIEW_NOW)}
-                </time>
+                <RelativeTime at={decision.at} className={styles.feed__time} />
               </div>
               <div className={styles.feed__body}>
                 <p className={styles.feed__verdict}>
-                  <span className={clsx(styles.feed__action, styles[`feed__action--${decision.action}`])}>
-                    {decision.action === 'buy' ? 'Bought' : 'Skipped'}
+                  <span className={clsx(styles.feed__action, styles[`feed__action--${decision.outcome}`])}>
+                    {OUTCOME[decision.outcome] ?? decision.outcome}
                   </span>
-                  {decision.action === 'buy' && (
-                    <>
-                      <span className="num">{formatUsd(decision.usd)}</span>
-                      <span className={styles.feed__mult}>{decision.multiplier}× base</span>
-                    </>
+                  {decision.usd > 0 && <span className="num">{formatUsd(decision.usd)}</span>}
+                  {decision.multiplier > 0 && <span className={styles.feed__mult}>{decision.multiplier}× base</span>}
+                  {decision.amountOut && (
+                    <span className={styles.feed__mult}>
+                      → <span className="num">{formatAmount(decision.amountOut)}</span> {decision.token}
+                    </span>
                   )}
                 </p>
                 <p className={styles.feed__reason}>{decision.reason}</p>
                 <p className={styles.feed__signal}>
-                  News {sentimentLabel(decision.sentiment)} · <span className="num">{decision.sentiment.toFixed(1)}</span>
+                  {decision.sentiment !== null ? (
+                    <>
+                      News {sentimentLabel(decision.sentiment)} · <span className="num">{decision.sentiment.toFixed(2)}</span>
+                      {decision.sentimentReason && ` · ${decision.sentimentReason}`}
+                    </>
+                  ) : (
+                    'No news score'
+                  )}
+                  {decision.swapTx && (
+                    <>
+                      {' · '}
+                      <a href={txUrl(agent.hashscan, decision.swapTx)} target="_blank" rel="noreferrer" className={styles.feed__link}>
+                        Swap on HashScan
+                      </a>
+                    </>
+                  )}
                 </p>
               </div>
             </li>

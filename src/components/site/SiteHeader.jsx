@@ -9,6 +9,7 @@ const LINKS = [
   { href: '/#how', label: 'How it works' },
   { href: '/#guardrails', label: 'Guardrails' },
   { href: '/#ledger', label: 'Ledger' },
+  { href: '/#backtest', label: 'Backtest' },
 ]
 
 /** @param {'marketing'|'app'} [variant='marketing'] The app variant drops the section links. */

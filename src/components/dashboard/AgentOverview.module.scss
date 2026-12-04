@@ -43,6 +43,11 @@
   font-size: var(--font-size-13);
 }
 
+.stat__unit {
+  color: var(--text-muted);
+  font-size: var(--font-size-14);
+}
+
 .stat__delta--up,
 .stat__delta--down {
   font-family: var(--font-numeric);
