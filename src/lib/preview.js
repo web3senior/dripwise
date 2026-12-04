@@ -9,7 +9,9 @@ const base = Date.UTC(2026, 11, 4, 12)
 
 const SAUCE_PRICES = [0.00098, 0.00097, 0.00095, 0.00096, 0.00093, 0.00091, 0.00089, 0.00092, 0.00093, 0.0009]
 
-const record = (sequence, body) => ({ sequence, consensusAt: String(body.at / 1000), body: { v: 1, ...body } })
+export const PREVIEW_ACCOUNT = '0.0.4815162'
+
+const record = (sequence, body) => ({ sequence, consensusAt: String(body.at / 1000), body: { v: 1, owner: PREVIEW_ACCOUNT, ...body } })
 
 // Newest first, as the mirror node returns them
 export const previewMessages = [
@@ -23,7 +25,7 @@ export const previewMessages = [
     usd: 30,
     multiplier: 3,
     scheduleId: '0.0.0000000',
-    reasons: ['Price is 11.2% under its recent mean: a deep dip.', 'News is clearly positive (0.60).', 'Over the 25 USD approval limit, so it waits for the owner\'s signature.'],
+    reasons: ['Price is 11.2% under its recent mean: a deep dip.', 'News is clearly positive (0.60).', 'Over your 25 USD ask-first limit, so it waits for your signature.'],
     sentiment: { score: 0.6, reason: 'A major wallet added native Hedera token support.' },
     news: { source: 'rss', count: 4, top: 'Major wallet adds native Hedera token support' },
   }),
@@ -98,4 +100,16 @@ export const exampleDecision = {
   reason: 'Price is 6.1% under its recent mean and the news is neutral, so this buy is 1.5× the base size.',
   prices: SAUCE_PRICES,
   budgetLeftUsd: 313.6,
+}
+
+/** The preview wallet's plan, as the plans topic would hold it */
+export const previewPlan = {
+  owner: PREVIEW_ACCOUNT,
+  tokens: ['SAUCE'],
+  amountUsd: 10,
+  everyHours: 24,
+  askAboveUsd: 25,
+  dailyCapUsd: 40,
+  active: true,
+  savedAt: base - 30 * HOUR,
 }

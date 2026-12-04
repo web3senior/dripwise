@@ -9,6 +9,7 @@ const sum = (values) => values.reduce((total, value) => total + (Number(value) |
 /** One HCS decision record → one feed row */
 const toRow = (record, message) => ({
   id: record.id,
+  owner: record.owner ?? null,
   at: record.at,
   token: record.token,
   outcome: record.outcome ?? record.action ?? 'skip',

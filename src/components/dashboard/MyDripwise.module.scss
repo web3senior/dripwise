@@ -1,0 +1,146 @@
+.wallet {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  justify-self: start;
+  padding: 0.25rem 0.25rem 0.25rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--font-size-13);
+}
+
+.wallet__dot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--up);
+}
+
+.wallet__tag {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: var(--font-size-12);
+}
+
+.connect {
+  display: grid;
+  gap: 2rem;
+  padding: clamp(1.5rem, 1rem + 2.5vw, 3rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+
+  @media (width >= 62rem) {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: center;
+  }
+}
+
+.connect__copy {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+.connect__title {
+  font-size: clamp(2rem, 1.5rem + 1.8vw, 2.75rem);
+  line-height: 1.05;
+}
+
+.connect__text {
+  max-inline-size: 32rem;
+  color: var(--text-muted);
+  font-size: var(--font-size-16);
+}
+
+.connect__actions {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+}
+
+.connect__note {
+  color: var(--text-muted);
+  font-size: var(--font-size-12);
+}
+
+.how {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.how__item {
+  display: flex;
+  gap: 0.875rem;
+
+  > span {
+    display: grid;
+    gap: 0.25rem;
+  }
+}
+
+.how__icon {
+  flex: none;
+  margin-block-start: 0.125rem;
+  color: var(--accent);
+}
+
+.how__title {
+  font-size: var(--font-size-14);
+  font-weight: 500;
+}
+
+.how__text {
+  color: var(--text-muted);
+  font-size: var(--font-size-13);
+}
+
+.setup {
+  display: grid;
+  gap: 2rem;
+  align-items: start;
+
+  @media (width >= 62rem) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+
+.setup__form {
+  min-inline-size: 0;
+}
+
+.loading {
+  min-block-size: 20rem;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: var(--font-size-14);
+}
+
+.grid {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+
+  @media (width >= 62rem) {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+}
+
+.grid__main {
+  min-inline-size: 0;
+}
+
+.grid__side {
+  display: grid;
+  gap: 1.5rem;
+}

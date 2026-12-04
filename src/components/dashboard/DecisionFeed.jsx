@@ -14,6 +14,9 @@ const OUTCOME = {
   failed: 'Failed',
 }
 
+/** 0.0.4815162 → 0.0.48…162, enough to tell users apart without listing them */
+const maskAccount = (id) => (id.length > 9 ? `${id.slice(0, 6)}…${id.slice(-3)}` : id)
+
 const sentimentLabel = (score) => {
   if (score <= -0.3) return 'negative'
   if (score >= 0.3) return 'positive'
@@ -21,12 +24,12 @@ const sentimentLabel = (score) => {
 }
 
 /** Each row is one HCS message: what the agent saw, what it chose and why. */
-export default function DecisionFeed({ decisions, agent, className }) {
+export default function DecisionFeed({ decisions, agent, title = 'Decisions', showOwner = false, empty, className }) {
   const topicLink = topicUrl(agent.hashscan, agent.topicId)
 
   return (
     <Panel
-      title="Decisions"
+      title={title}
       aside={
         topicLink ? (
           <a href={topicLink} target="_blank" rel="noreferrer" className={styles.feed__link}>
@@ -39,7 +42,7 @@ export default function DecisionFeed({ decisions, agent, className }) {
       className={className}
     >
       {decisions.length === 0 ? (
-        <EmptyState>No decisions yet. The first one lands at the next scheduled buy.</EmptyState>
+        <EmptyState>{empty ?? 'No decisions yet. The first one lands at the next scheduled buy.'}</EmptyState>
       ) : (
         <ol className={styles.feed}>
           {decisions.map((decision) => (
@@ -47,6 +50,7 @@ export default function DecisionFeed({ decisions, agent, className }) {
               <div className={styles.feed__meta}>
                 <span className={styles.feed__token}>{decision.token}</span>
                 <RelativeTime at={decision.at} className={styles.feed__time} />
+                {showOwner && decision.owner && <span className={styles.feed__time}>{maskAccount(decision.owner)}</span>}
               </div>
               <div className={styles.feed__body}>
                 <p className={styles.feed__verdict}>
@@ -54,7 +58,7 @@ export default function DecisionFeed({ decisions, agent, className }) {
                     {OUTCOME[decision.outcome] ?? decision.outcome}
                   </span>
                   {decision.usd > 0 && <span className="num">{formatUsd(decision.usd)}</span>}
-                  {decision.multiplier > 0 && <span className={styles.feed__mult}>{decision.multiplier}× base</span>}
+                  {decision.multiplier > 0 && <span className={styles.feed__mult}>{decision.multiplier}× your amount</span>}
                   {decision.amountOut && (
                     <span className={styles.feed__mult}>
                       → <span className="num">{formatAmount(decision.amountOut)}</span> {decision.token}

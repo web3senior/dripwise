@@ -19,7 +19,7 @@
 export const applyGuards = ({ decision, limits, state }) => {
   const notes = []
 
-  if (state.paused) return { outcome: 'skip', usd: 0, notes: ['The owner has paused the agent.'] }
+  if (state.paused) return { outcome: 'skip', usd: 0, notes: ['Paused by you.'] }
   if (decision.action !== 'buy') return { outcome: 'skip', usd: 0, notes }
 
   let usd = decision.usd
@@ -27,12 +27,12 @@ export const applyGuards = ({ decision, limits, state }) => {
   const dailyLeft = Math.max(0, limits.dailyCapUsd - state.spentTodayUsd)
   if (usd > dailyLeft) {
     usd = dailyLeft
-    notes.push(`Trimmed to the ${limits.dailyCapUsd} USD daily cap.`)
+    notes.push(`Trimmed to your ${limits.dailyCapUsd} USD daily limit.`)
   }
 
   if (usd > state.allowanceLeftUsd) {
     usd = state.allowanceLeftUsd
-    notes.push('Trimmed to what the allowance still covers.')
+    notes.push('Trimmed to the budget you have left.')
   }
 
   usd = Math.floor(usd * 100) / 100
@@ -42,7 +42,7 @@ export const applyGuards = ({ decision, limits, state }) => {
   }
 
   if (usd > limits.approvalOverUsd) {
-    notes.push(`Over the ${limits.approvalOverUsd} USD approval limit, so it waits for the owner's signature.`)
+    notes.push(`Over your ${limits.approvalOverUsd} USD ask-first limit, so it waits for your signature.`)
     return { outcome: 'approval', usd, notes }
   }
 

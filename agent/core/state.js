@@ -1,6 +1,6 @@
 /**
- * The agent's local memory: price samples, when it last bought, today's spend and approvals it
- * is waiting on. The public record is HCS; this file only saves the agent re-deriving it.
+ * The agent's local memory: price samples, and per user when it last bought, today's spend and
+ * the approvals it is waiting on. The public record is HCS; this file only saves re-deriving it.
  */
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ const DATA_DIR = new URL('../data/', import.meta.url)
 const STATE_URL = new URL('state.json', DATA_DIR)
 const MAX_SAMPLES = 500
 
-const empty = () => ({ prices: {}, pools: {}, lastBuyAt: 0, spend: { day: '', usd: 0 }, pending: [], totals: { spentUsd: 0, costsUsd: 0 } })
+const empty = () => ({ prices: {}, pools: {}, owners: {}, pending: [], totals: { spentUsd: 0, costsUsd: 0 } })
 
 export const loadState = () => {
   try {
@@ -35,13 +35,16 @@ export const recordPrice = (state, symbol, priceUsd, at = Date.now()) => {
 
 export const priceSeries = (state, symbol) => (state.prices[symbol] ?? []).map((sample) => sample.priceUsd)
 
+/** One user's bucket, created on first use */
+export const ownerState = (state, owner) => (state.owners[owner] ??= { lastBuyAt: 0, spend: { day: '', usd: 0 } })
+
 const utcDay = (at = Date.now()) => new Date(at).toISOString().slice(0, 10)
 
-export const spentToday = (state) => (state.spend.day === utcDay() ? state.spend.usd : 0)
+export const spentToday = (bucket) => (bucket.spend.day === utcDay() ? bucket.spend.usd : 0)
 
-export const addSpend = (state, usd) => {
+export const addSpend = (state, bucket, usd) => {
   const day = utcDay()
-  state.spend = { day, usd: (state.spend.day === day ? state.spend.usd : 0) + usd }
+  bucket.spend = { day, usd: (bucket.spend.day === day ? bucket.spend.usd : 0) + usd }
   state.totals.spentUsd += usd
 }
 

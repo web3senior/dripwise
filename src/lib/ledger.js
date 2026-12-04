@@ -1,33 +1,44 @@
 /**
  * @file lib/ledger.js
- * @description Server-only reads for the dashboard: the agent's HCS topic, the owner's allowance
- * and the HBAR price, all from public endpoints. Without a topic configured it serves the preview.
+ * @description Server-only reads for the dashboard, all from public Hedera endpoints:
+ *   - getPublicData(): the agent's setup, every decision on the ledger topic and every plan on
+ *     the plans topic, cached briefly so a busy page never hammers the mirror node.
+ *   - getAccountData(id): one wallet's plan, decisions, allowance and token associations.
+ * The topic IDs come from agent/data/setup.json, which the agent writes on its first run, so the
+ * operator never copies them by hand. Without it, the dashboard runs a preview.
  */
 
 import 'server-only'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { cacheLife } from 'next/cache'
 import tokens from '../../agent/tokens.json'
 import { buildLedger } from './ledgerModel'
-import { previewMessages } from './preview'
+import { latestPlans } from './plans'
 
 const NETWORKS = {
   testnet: { mirror: 'https://testnet.mirrornode.hedera.com', hashscan: 'https://hashscan.io/testnet' },
   mainnet: { mirror: 'https://mainnet-public.mirrornode.hedera.com', hashscan: 'https://hashscan.io/mainnet' },
 }
 
+export const ACCOUNT_ID = /^0\.0\.\d{1,12}$/
+
 const getJson = async (url) => {
   const response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) })
+  if (response.status === 404) return null
   if (!response.ok) throw new Error(`${response.status} ${url}`)
   return response.json()
 }
 
 const decode = (message) => {
   const text = Buffer.from(message.message, 'base64').toString('utf8')
+  let body = null
   try {
-    return { sequence: message.sequence_number, consensusAt: message.consensus_timestamp, body: JSON.parse(text) }
+    body = JSON.parse(text)
   } catch {
-    return { sequence: message.sequence_number, consensusAt: message.consensus_timestamp, body: null }
+    // Not one of ours
   }
+  return { sequence: message.sequence_number, consensusAt: message.consensus_timestamp, payer: message.payer_account_id, body }
 }
 
 const hbarPrice = async (mirror) => {
@@ -40,63 +51,83 @@ const hbarPrice = async (mirror) => {
   }
 }
 
-const settings = () => {
-  const network = process.env.HEDERA_NETWORK === 'mainnet' ? 'mainnet' : 'testnet'
-  return {
-    network,
-    ...NETWORKS[network],
-    mirror: process.env.HEDERA_MIRROR_URL || NETWORKS[network].mirror,
-    topicId: process.env.DRIPWISE_LOG_TOPIC_ID || null,
-    controlTopicId: process.env.DRIPWISE_CONTROL_TOPIC_ID || null,
-    agentAccountId: process.env.DRIPWISE_AGENT_ACCOUNT_ID || null,
-    ownerAccountId: process.env.DRIPWISE_OWNER_ACCOUNT_ID || null,
-    cadenceHours: Number(process.env.DRIPWISE_CADENCE_HOURS) || 6,
-    dailyCapUsd: Number(process.env.DRIPWISE_DAILY_CAP_USD) || 40,
-    approvalOverUsd: Number(process.env.DRIPWISE_APPROVAL_OVER_USD) || 25,
-    tokens: (tokens[network] ?? []).filter((token) => token.enabled !== false),
+const readSetup = async (network) => {
+  try {
+    const all = JSON.parse(await readFile(path.join(process.cwd(), 'agent', 'data', 'setup.json'), 'utf8'))
+    return all[network] ?? {}
+  } catch {
+    return {}
   }
 }
 
-/** Everything the dashboard renders, cached briefly so a busy page never hammers the mirror */
-export const getDashboardData = async () => {
-  'use cache'
-  cacheLife({ stale: 30, revalidate: 30, expire: 600 })
-
-  const config = settings()
-  const agent = {
-    network: config.network,
-    hashscan: config.hashscan,
-    agentAccountId: config.agentAccountId,
-    ownerAccountId: config.ownerAccountId,
-    topicId: config.topicId,
-    controlTopicId: config.controlTopicId,
-    cadenceHours: config.cadenceHours,
-    dailyCapUsd: config.dailyCapUsd,
-    approvalOverUsd: config.approvalOverUsd,
-    tokens: config.tokens.map(({ symbol, tokenId, weight }) => ({ symbol, tokenId, weight: weight ?? 1 })),
+const settings = async () => {
+  const network = process.env.HEDERA_NETWORK === 'mainnet' ? 'mainnet' : 'testnet'
+  const setup = await readSetup(network)
+  return {
+    network,
+    hashscan: NETWORKS[network].hashscan,
+    mirror: process.env.HEDERA_MIRROR_URL || NETWORKS[network].mirror,
+    agentAccountId: setup.agentAccountId || process.env.DRIPWISE_AGENT_ACCOUNT_ID || null,
+    topicId: setup.ledgerTopicId || process.env.DRIPWISE_LEDGER_TOPIC_ID || null,
+    plansTopicId: setup.plansTopicId || process.env.DRIPWISE_PLANS_TOPIC_ID || null,
+    uaid: setup.uaid || null,
+    tokens: (tokens[network] ?? []).filter((token) => token.enabled !== false).map(({ symbol, name, tokenId }) => ({ symbol, name, tokenId })),
   }
+}
 
-  if (!config.topicId) {
-    const hbarUsd = 0.05
-    return { mode: 'preview', agent, hbarUsd, allowanceLeftHbar: 6272, paused: false, ledger: buildLedger(previewMessages, { hbarUsd }) }
+/** Everything public, shared by every visitor */
+export const getPublicData = async () => {
+  'use cache'
+  cacheLife({ stale: 15, revalidate: 15, expire: 600 })
+
+  const agent = await settings()
+  if (!agent.topicId || !agent.plansTopicId || !agent.agentAccountId) {
+    return { mode: 'preview', agent, hbarUsd: 0.05, messages: [], plans: {} }
   }
 
   try {
-    const [hbarUsd, topic, allowance, control] = await Promise.all([
-      hbarPrice(config.mirror),
-      getJson(`${config.mirror}/api/v1/topics/${config.topicId}/messages?order=desc&limit=100`),
-      config.ownerAccountId && config.agentAccountId
-        ? getJson(`${config.mirror}/api/v1/accounts/${config.ownerAccountId}/allowances/crypto?spender.id=${config.agentAccountId}`).catch(() => null)
-        : null,
-      config.controlTopicId
-        ? getJson(`${config.mirror}/api/v1/topics/${config.controlTopicId}/messages?order=desc&limit=1`).catch(() => null)
-        : null,
+    const symbols = agent.tokens.map((token) => token.symbol)
+    const [hbarUsd, ledger, plans] = await Promise.all([
+      hbarPrice(agent.mirror),
+      getJson(`${agent.mirror}/api/v1/topics/${agent.topicId}/messages?order=desc&limit=100`),
+      getJson(`${agent.mirror}/api/v1/topics/${agent.plansTopicId}/messages?order=desc&limit=100`),
     ])
-    const messages = (topic.messages ?? []).map(decode)
-    const allowanceTinybar = allowance?.allowances?.find((item) => item.spender === config.agentAccountId)?.amount ?? 0
-    const paused = control?.messages?.[0] ? decode(control.messages[0]).body?.paused === true : false
-    return { mode: 'live', agent, hbarUsd, allowanceLeftHbar: Number(allowanceTinybar) / 1e8, paused, ledger: buildLedger(messages, { hbarUsd }) }
+    return {
+      mode: 'live',
+      agent,
+      hbarUsd,
+      messages: (ledger?.messages ?? []).map(decode),
+      plans: latestPlans((plans?.messages ?? []).map(decode), symbols),
+    }
   } catch (error) {
-    return { mode: 'error', error: error.message, agent, hbarUsd: 0, allowanceLeftHbar: 0, paused: false, ledger: buildLedger([]) }
+    return { mode: 'error', error: error.message, agent, hbarUsd: 0, messages: [], plans: {} }
+  }
+}
+
+/**
+ * One wallet's view. Allowance and associations change the moment the user signs, so they are
+ * read fresh; the topics come from the shared cache.
+ */
+export const getAccountData = async (accountId) => {
+  const data = await getPublicData()
+  const { agent } = data
+  const mine = data.messages.filter((message) => message.body?.owner === accountId)
+  const [plans, allowance, held, account] = await Promise.all([
+    // Fresh, not the shared cache: a plan the user just saved must show on their next read
+    agent.plansTopicId ? getJson(`${agent.mirror}/api/v1/topics/${agent.plansTopicId}/messages?order=desc&limit=100`) : null,
+    agent.agentAccountId ? getJson(`${agent.mirror}/api/v1/accounts/${accountId}/allowances/crypto?spender.id=${agent.agentAccountId}`) : null,
+    getJson(`${agent.mirror}/api/v1/accounts/${accountId}/tokens?limit=100`),
+    getJson(`${agent.mirror}/api/v1/accounts/${accountId}`),
+  ])
+  const heldIds = new Set((held?.tokens ?? []).map((token) => token.token_id))
+  const autoAssociates = account?.max_automatic_token_associations === -1
+  const allowanceTinybar = allowance?.allowances?.find((item) => item.spender === agent.agentAccountId)?.amount ?? 0
+  return {
+    accountId,
+    plan: latestPlans((plans?.messages ?? []).map(decode), agent.tokens.map((token) => token.symbol))[accountId] ?? null,
+    ledger: buildLedger(mine, { hbarUsd: data.hbarUsd }),
+    allowanceHbar: Number(allowanceTinybar) / 1e8,
+    balanceHbar: account?.balance ? Number(account.balance.balance) / 1e8 : 0,
+    associated: Object.fromEntries(agent.tokens.map((token) => [token.symbol, autoAssociates || heldIds.has(token.tokenId)])),
   }
 }

@@ -1,13 +1,16 @@
 /**
- * Dripwise agent entry.
+ * Dripwise agent entry. The operator sets the agent's account in .env.local and starts it; on
+ * first run it creates its topics and identity by itself. Users do everything else from the
+ * dashboard.
  *   pnpm agent            run forever, sampling every DRIPWISE_SAMPLE_MINUTES
- *   pnpm agent:once       one cycle with a buy, then exit
- *   --dry-run             decide and print, but send nothing onchain
+ *   pnpm agent:once       one cycle that buys for every active plan, then exit
+ *   --dry-run             decide for a sample plan and print, sending nothing onchain
  */
 
 import { loadConfig, loadTokens } from './config.js'
 import { getNetwork } from './hedera/network.js'
 import { runCycle } from './core/loop.js'
+import { ensureSetup } from './core/setup.js'
 import { createModelClient } from '../src/lib/sentiment.js'
 
 const args = new Set(process.argv.slice(2))
@@ -15,7 +18,7 @@ const once = args.has('--once')
 const dryRun = args.has('--dry-run') || process.env.DRIPWISE_DRY_RUN === '1'
 
 const network = getNetwork()
-const config = loadConfig({ requireAccounts: !dryRun })
+const config = loadConfig({ requireAccount: !dryRun })
 const tokens = loadTokens(network.name)
 
 const log = (record) => console.log(JSON.stringify(record))
@@ -52,8 +55,10 @@ const loadX402Fetch = async (key) => {
 }
 
 const { client, key, chain } = dryRun ? { client: null, key: null, chain: null } : await loadChain()
+const setup = dryRun ? null : await ensureSetup({ network, config, client, key, log })
 const ctx = {
   config,
+  setup,
   network,
   tokens,
   chain,
@@ -63,11 +68,12 @@ const ctx = {
   log,
 }
 
-log({ type: 'start', at: Date.now(), network: network.name, dryRun, tokens: tokens.map((token) => token.symbol), sentiment: Boolean(ctx.model) })
+log({ type: 'start', at: Date.now(), network: network.name, dryRun, tokens: tokens.map((token) => token.symbol), sentiment: Boolean(ctx.model), ...setup })
 
 const cycle = async (forceBuy = false) => {
   try {
-    await runCycle({ ...ctx, forceBuy })
+    const result = await runCycle({ ...ctx, forceBuy })
+    log({ type: 'cycle', at: Date.now(), plans: result.plans, due: result.due })
   } catch (error) {
     log({ type: 'error', at: Date.now(), stage: 'cycle', message: error.message })
   }
@@ -80,7 +86,7 @@ if (once) {
   let timer = null
   const tick = async () => {
     await cycle()
-    timer = setTimeout(tick, config.plan.sampleMinutes * 60_000)
+    timer = setTimeout(tick, config.engine.sampleMinutes * 60_000)
   }
   const stop = () => {
     clearTimeout(timer)

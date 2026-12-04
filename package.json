@@ -12,9 +12,7 @@
     "agent:test": "node --test agent/test/",
     "backtest": "node backtest/run.js",
     "agent:dry": "node --env-file-if-exists=.env.local agent/run.js --once --dry-run",
-    "agent:probe": "node --env-file-if-exists=.env.local agent/scripts/probe-prices.js",
-    "agent:topics": "node --env-file=.env.local agent/scripts/create-topics.js",
-    "agent:identity": "node --env-file=.env.local agent/scripts/register-identity.js"
+    "agent:probe": "node --env-file-if-exists=.env.local agent/scripts/probe-prices.js"
   },
   "dependencies": {
     "@hashgraph/hedera-wallet-connect": "^2.1.3",

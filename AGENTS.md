@@ -47,11 +47,13 @@ Dripwise is an AI agent that dollar-cost averages into tokens on Hedera, sizing 
 * `agent/` is plain Node ESM (the package is `"type": "module"`), run with `node`, tested with `node --test agent/test/`.
 * `agent/core` is chain-agnostic and must not import from `agent/hedera`; the loop receives Hedera functions through `ctx.chain`.
 * Sizing rules (`policy.js`) and guards (`guard.js`) are pure and fully tested. Guards may only shrink or hold a buy. Any rule change needs a test and a README table update.
-* Code shared by the agent and the site lives in `src/lib` with no `@/` imports and no `server-only` (`sentiment.js`, `ledgerModel.js`).
+* Code shared by the agent and the site lives in `src/lib` with no `@/` imports and no `server-only` (`sentiment.js`, `ledgerModel.js`, `plans.js`).
 * Every agent action is published to HCS with its reasons and costs. Never act silently.
 
 ## Data
-* The dashboard reads the HCS ledger through the mirror node (`src/lib/ledger.js`, cached 30s). Without `DRIPWISE_LOG_TOPIC_ID` it shows `src/lib/preview.js`, which is HCS-shaped and must be labeled "Preview".
+* Users never touch a terminal. Plans are messages on the open plans topic, owned by the paying wallet; `src/lib/plans.js` clamps every field, so a hand-written message can never exceed what the form allows.
+* The agent creates its topics and identity on first run (`agent/core/setup.js` → `agent/data/setup.json`). Never add a setup step that makes the operator copy IDs by hand.
+* The dashboard reads the HCS topics through the mirror node (`src/lib/ledger.js`, cached 15s; a wallet's own plan is read fresh). Without a setup it shows `src/lib/preview.js`, which is HCS-shaped and must be labeled "Preview".
 * Charts use the validated `--chart-*` tokens; rerun the dataviz palette validator if you change them.
 
 ## Words

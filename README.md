@@ -4,28 +4,50 @@
 
 Dripwise buys the tokens you choose on a schedule. Each cycle it reads the pool price, recent volatility and the news, and decides how much to buy: more on calm dips, less after spikes, nothing on bad news. It spends only from an allowance you grant on Hedera, asks for your signature on large buys through scheduled transactions, and writes every decision, with its reasons, to a public HCS topic.
 
+Anyone with a Hedera wallet can use it: connect, pick what to buy, how much and how often, approve a budget, and the hosted agent does the rest. No terminal, no account to create, no keys to hand over.
+
 Built for the Hedera hackathon, **Smartest DeFi Agent** track.
+
+## What is DCA?
+
+Dollar-cost averaging means buying a fixed amount on a regular schedule, whatever the price, instead of buying everything at once. A fixed amount buys more tokens when the price is low and fewer when it is high, so you never have to guess the bottom.
+
+Say you put $400 into HBAR, $100 a week (illustrative prices):
+
+| Week | You spend | HBAR price | You get |
+|---|---|---|---|
+| 1 | $100 | $0.40 | 250 HBAR |
+| 2 | $100 | $0.20 | 500 HBAR |
+| 3 | $100 | $0.25 | 400 HBAR |
+| 4 | $100 | $0.50 | 200 HBAR |
+| **Total** | **$400** | | **1,350 HBAR** |
+
+The average price over the four weeks was $0.34, but you paid about **$0.30** per HBAR ($400 ÷ 1,350), because the week-2 dip bought twice as many tokens. DCA manages timing risk; it does not remove market risk. If the price keeps falling you still lose, and in a steady climb buying everything up front would have done better.
+
+Plain DCA spends the same amount every time. Dripwise varies each buy: more on calm dips, less after spikes or in high volatility, nothing on bad news, always inside your allowance. See [How it decides](#how-it-decides).
 
 ## What it does onchain
 
 | Step | Hedera feature |
 |---|---|
-| Owner grants a budget | `AccountAllowanceApproveTransaction` (native HBAR allowance, revocable) |
+| User saves a plan | A message on the open plans topic; the wallet that paid for it (`payer_account_id`) is the plan's owner, so there is no login |
+| User grants a budget | `AccountAllowanceApproveTransaction` (native HBAR allowance, revocable) |
+| User enables the token | `TokenAssociateTransaction`, once per token |
 | Agent pulls one buy's worth | `TransferTransaction.addApprovedHbarTransfer` |
-| Agent buys the token | SaucerSwap V2 `multicall(exactInput, refundETH)`, tokens delivered straight to the owner |
-| Large buy needs the owner | `ScheduleCreateTransaction`; owner signs from the dashboard with `ScheduleSignTransaction` |
+| Agent buys the token | SaucerSwap V2 `multicall(exactInput, refundETH)`, tokens delivered straight to the user |
+| Large buy needs the user | `ScheduleCreateTransaction`; the user signs from the dashboard with `ScheduleSignTransaction` |
 | Every decision is recorded | `TopicMessageSubmitTransaction` to the ledger topic (only the agent's key can write) |
-| Owner pauses the agent | A message on the control topic (only the owner's key can write) |
+| User pauses or edits | A new plan message from the same wallet; the newest one wins |
 | Agent identity | HCS-14 UAID, announced on the ledger topic and served at `/.well-known/agent.json` |
 | Pays for its own data (optional) | x402 on Hedera via `@x402/hedera`, from the agent's own account |
 
 ## How it decides
 
-Every cycle, for each token in the plan:
+Every cycle the agent reads every active plan. For each user whose buy is due, and each token in their plan (news is scored once per token and shared, so AI cost does not grow with users):
 
 1. **Read.** The price comes from the SaucerSwap V2 pool itself (QuoterV2 over the JSON-RPC relay), quoted for a realistic size, so it is what a buy would actually pay. HBAR/USD comes from CoinGecko with the mirror node's exchange rate as a fallback. Headlines come from public RSS (or an x402 news endpoint), filtered to the token, falling back to broad market news.
 2. **Judge.** A small language model scores the headlines from -1 to 1 with a one-sentence reason. It never sees the budget and never outputs an amount.
-3. **Size.** Plain, tested rules ([agent/core/policy.js](agent/core/policy.js)) turn the inputs into a multiplier on the base buy:
+3. **Size.** Plain, tested rules ([agent/core/policy.js](agent/core/policy.js)) turn the inputs into a multiplier on the user's amount:
 
    | Signal | Effect |
    |---|---|
@@ -40,8 +62,8 @@ Every cycle, for each token in the plan:
    | Fewer than 6 price samples | price is ignored (stated in the reasons) |
 
    Capped at ×3, rounded to 0.25.
-4. **Guard.** [agent/core/guard.js](agent/core/guard.js) can only shrink or hold a buy: the daily cap, the allowance left, a dust minimum, the owner's pause, and the approval threshold that turns a buy into a scheduled transaction.
-5. **Act and record.** Pull, swap (with a slippage floor from a fresh quote; a failed swap refunds the owner), and publish the full record to HCS: inputs, score, multiplier, every reason, transaction IDs and what the decision cost (AI spend and network fees).
+4. **Guard.** [agent/core/guard.js](agent/core/guard.js) can only shrink or hold a buy: the user's daily limit, the budget left, a dust minimum, and the user's ask-first limit that turns a buy into a scheduled transaction.
+5. **Act and record.** Pull, swap (with a slippage floor from a fresh quote; a failed swap refunds the user), and publish the full record to HCS: inputs, score, multiplier, every reason, transaction IDs and what the decision cost (AI spend and network fees).
 
 ## Backtest
 
@@ -59,46 +81,50 @@ Limits, stated plainly: price rules only (there is no archive of what the agent 
 ```
 agent/
   run.js                 entry: loop forever, --once, --dry-run
-  config.js, tokens.json the plan (tokens, weights, news keywords) and limits
-  core/                  chain-agnostic brain: stats, policy, guard, news, state, loop
+  config.js, tokens.json operator settings and the tokens users can pick
+  core/                  brain: stats, policy, guard, news, state, multi-user loop, first-run setup
   hedera/                adapter: network constants, quotes, swap, schedule, HCS, mirror reads
-  scripts/               probe-prices, create-topics, register-identity
+  scripts/               probe-prices
+  data/                  setup.json (topic IDs, UAID) and state.json, written by the agent
   test/                  node:test suites (policy, guards, news parsing, ledger)
 backtest/                replay + cached price data + results.json
 src/
-  app/                   landing, /dashboard, /api/sentiment, /.well-known/agent.json
-  components/dashboard/  overview, decision feed, approval queue, owner panel
+  app/                   landing, /dashboard, /api/account, /api/sentiment, /.well-known/agent.json
+  components/dashboard/  connect, plan form, approval checklist, overview, decisions, plan controls
   components/wallet/     HashPack via @hashgraph/hedera-wallet-connect
   lib/sentiment.js       AIML scoring, shared by the agent and the site
+  lib/plans.js           the plan format, clamped, shared by the agent and the site
   lib/ledgerModel.js     folds HCS records into dashboard data (same code for preview and live)
 ```
 
 The brain (`agent/core`) knows nothing about Hedera. Another chain is a new folder next to `agent/hedera` implementing quotes, swaps and the log.
 
-## Setup
+## Using it
+
+Open `/dashboard`, connect HashPack, and fill in one form: token, amount per buy, how often, budget (safety limits are folded away with sensible defaults). **Start Dripwise** walks you through up to three wallet approvals: the budget, turning the token on in your wallet, and saving the plan. Afterwards the same page shows your decisions, buys waiting for your OK, and controls to pause, edit or stop (which cancels the budget).
+
+Without a live agent on the server, the dashboard runs a preview with a sample wallet, so the whole flow can be tried without sending anything.
+
+## Running the agent (operator, once)
 
 ```bash
 pnpm install
 cp .env.example .env.local
 ```
 
-1. Create two testnet accounts at [portal.hedera.com](https://portal.hedera.com): one for the agent (ECDSA), one owner (your HashPack wallet). Fund both from the faucet. Fill in `DRIPWISE_AGENT_*` and `DRIPWISE_OWNER_ACCOUNT_ID`.
-2. `pnpm agent:probe` checks the configured tokens have SaucerSwap pools (read-only, no account needed).
-3. `pnpm agent:topics` creates the ledger and control topics; add the printed IDs.
-4. `pnpm agent:identity` creates the HCS-14 UAID and announces it; add `DRIPWISE_UAID`.
-5. Add `AIMLAPI_API_KEY` for sentiment and `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` for the dashboard wallet.
-6. `pnpm dev`, open `/dashboard`, connect HashPack as the owner, **Associate tokens**, then **Set** an allowance.
-7. `pnpm agent:dry` runs one cycle without sending anything; `pnpm agent:once` runs one real cycle; `pnpm agent` runs continuously.
+1. Create one testnet account at [portal.hedera.com](https://portal.hedera.com) (ECDSA) and put its ID and key in `DRIPWISE_AGENT_ACCOUNT_ID` and `DRIPWISE_AGENT_PRIVATE_KEY`. It pays the network fees for every user's buys and never holds their money.
+2. Add `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (cloud.reown.com) and `AIMLAPI_API_KEY`.
+3. `pnpm agent`. On its first run it creates the ledger and plans topics and the HCS-14 identity by itself and saves them to `agent/data/setup.json`, which the site reads.
 
-Production: `pnpm build && pm2 start ecosystem.config.cjs` runs the agent and the site as two processes.
+`pnpm agent:dry` runs one cycle on a sample plan without sending anything; `pnpm agent:probe` checks the tokens have SaucerSwap pools. Production: `pnpm build && pm2 start ecosystem.config.cjs` runs the agent and the site as two processes from the same folder.
 
 ## Tests
 
 ```bash
-pnpm agent:test   # policy, guards, news parsing, ledger folding
+pnpm agent:test   # policy, guards, plans, news parsing, ledger folding
 pnpm build
 ```
 
 ## Costs
 
-Each record carries its own costs. Sentiment on `gpt-5-nano` via AIML costs about $0.00004 per token per cycle; Hedera fees are fractions of a cent per transfer, swap and topic message. The dashboard sums both under **Cost to run**.
+Each record carries its own costs. Sentiment on `gpt-5-nano` via AIML costs about $0.00004 per token per cycle; Hedera fees are fractions of a cent per transfer, swap and topic message. The operator's account pays the Hedera fees; the dashboard shows each user what their buys cost under **Cost to run**. `DRIPWISE_MAX_USERS` caps how many plans run per cycle.

@@ -6,19 +6,18 @@ import EmptyState from '@/components/ui/EmptyState'
 import Button from '@/components/ui/Button'
 import RelativeTime from '@/components/ui/RelativeTime'
 import { toast } from '@/components/NextToast'
-import { useWallet } from '@/components/wallet/WalletProvider'
 import { formatUsd } from '@/lib/format'
 import { scheduleUrl } from '@/lib/hashscan'
 import Panel from './Panel'
 import styles from './ApprovalQueue.module.scss'
 
 /**
- * Buys over the approval limit wait here as Hedera scheduled transactions. Approving adds the
- * owner's signature to the schedule, which executes it; the agent swaps on its next cycle.
- * Declining needs nothing: an unsigned schedule expires on its own after 24 hours.
+ * Buys over the user's ask-first limit wait here as Hedera scheduled transactions. Approving adds
+ * their signature, which executes it; the agent swaps on its next cycle. Declining needs nothing:
+ * an unsigned schedule expires on its own after 24 hours.
+ * @param {(scheduleId: string) => Promise<unknown>} props.onApprove signs in the user's wallet
  */
-export default function ApprovalQueue({ approvals: initial, agent, preview }) {
-  const wallet = useWallet()
+export default function ApprovalQueue({ approvals: initial, hashscan, askAboveUsd, onApprove, demo }) {
   const [approvals, setApprovals] = useState(initial)
   const [pending, setPending] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -31,29 +30,23 @@ export default function ApprovalQueue({ approvals: initial, agent, preview }) {
 
   const approve = async () => {
     if (!pending) return
-    if (preview) {
-      toast('Preview only: connect a live agent to sign schedules', 'info')
-      return
-    }
     setBusy(true)
     try {
-      if (!wallet.accountId) await wallet.connect()
-      const { ScheduleSignTransaction, ScheduleId } = await import('@hiero-ledger/sdk')
-      await wallet.execute(new ScheduleSignTransaction().setScheduleId(ScheduleId.fromString(pending.scheduleId)))
+      await onApprove(pending.scheduleId)
       setApprovals((list) => list.filter((item) => item.id !== pending.id))
-      toast(`Signed. The agent buys ${formatUsd(pending.usd)} of ${pending.token} on its next cycle.`, 'success')
+      toast(`Approved. Dripwise buys ${formatUsd(pending.usd)} of ${pending.token} on its next run.`, 'success')
       dialogRef.current?.close()
     } catch (error) {
-      toast(error.message || 'Signing failed', 'error')
+      toast(error.message || 'Your wallet did not sign', 'error')
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Panel title="Needs approval" aside={approvals.length ? `${approvals.length} waiting` : null}>
+    <Panel title="Needs your OK" aside={approvals.length ? `${approvals.length} waiting` : null}>
       {approvals.length === 0 ? (
-        <EmptyState size="sm">Nothing waiting. Buys over {formatUsd(agent.approvalOverUsd)} appear here for your signature.</EmptyState>
+        <EmptyState size="sm">Nothing waiting. Buys over {formatUsd(askAboveUsd)} show up here first.</EmptyState>
       ) : (
         <ul className={styles.queue}>
           {approvals.map((approval) => (
@@ -80,8 +73,8 @@ export default function ApprovalQueue({ approvals: initial, agent, preview }) {
           <>
             <p className={styles.dialog__eyebrow}>
               Scheduled transaction{' '}
-              {!preview && (
-                <a href={scheduleUrl(agent.hashscan, pending.scheduleId)} target="_blank" rel="noreferrer">
+              {!demo && (
+                <a href={scheduleUrl(hashscan, pending.scheduleId)} target="_blank" rel="noreferrer">
                   {pending.scheduleId}
                 </a>
               )}
@@ -91,15 +84,15 @@ export default function ApprovalQueue({ approvals: initial, agent, preview }) {
             </h2>
             <p className={styles.dialog__reason}>{pending.reason}</p>
             <p className={styles.dialog__note}>
-              Signing moves the HBAR for this buy to the agent, which swaps it for {pending.token} delivered to your account. To decline,
-              do nothing: the schedule expires unsigned after 24 hours.
+              Approving sends the HBAR for this buy to Dripwise, which swaps it and sends the {pending.token} to your wallet. To say no, do
+              nothing: the request expires after 24 hours.
             </p>
             <div className={styles.dialog__actions}>
               <Button variant="quiet" onClick={() => dialogRef.current?.close()}>
                 Not now
               </Button>
               <Button onClick={approve} disabled={busy}>
-                {busy ? 'Waiting for wallet…' : 'Approve and sign'}
+                {busy ? 'Check your wallet…' : 'Approve'}
               </Button>
             </div>
           </>

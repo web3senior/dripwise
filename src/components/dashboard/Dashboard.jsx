@@ -1,19 +1,22 @@
-import { getDashboardData } from '@/lib/ledger'
+import { getPublicData } from '@/lib/ledger'
+import { buildLedger } from '@/lib/ledgerModel'
+import { previewMessages } from '@/lib/preview'
 import { WalletProvider } from '@/components/wallet/WalletProvider'
-import AgentOverview from './AgentOverview'
 import DecisionFeed from './DecisionFeed'
-import ApprovalQueue from './ApprovalQueue'
-import OwnerPanel from './OwnerPanel'
+import MyDripwise from './MyDripwise'
 import styles from './Dashboard.module.scss'
 
 const MODE_NOTE = {
-  preview: 'Preview: sample data. Set DRIPWISE_LOG_TOPIC_ID to show the live agent.',
-  error: 'Could not reach the Hedera mirror node. Showing nothing rather than stale data.',
+  preview: 'Preview: no live agent on this server, so nothing is sent onchain.',
+  error: 'Could not reach the Hedera mirror node. Try again in a moment.',
 }
 
 export default async function Dashboard() {
-  const data = await getDashboardData()
-  const { agent, ledger } = data
+  const data = await getPublicData()
+  const { agent } = data
+  const demo = data.mode !== 'live'
+  const recent = buildLedger(demo ? previewMessages : data.messages, { hbarUsd: data.hbarUsd }).decisions.slice(0, 6)
+  const users = Object.values(data.plans).filter((plan) => plan.active).length
 
   return (
     <WalletProvider network={agent.network}>
@@ -21,9 +24,9 @@ export default async function Dashboard() {
         <div>
           <p className={styles.head__eyebrow}>
             Hedera {agent.network}
-            {data.mode === 'live' && ' · live'}
+            {data.mode === 'live' && ` · ${users} ${users === 1 ? 'agent' : 'agents'} running`}
           </p>
-          <h1 className={styles.head__title}>Dashboard</h1>
+          <h1 className={styles.head__title}>Your agent</h1>
         </div>
         {MODE_NOTE[data.mode] && (
           <p className={styles.head__note} role="note">
@@ -32,15 +35,21 @@ export default async function Dashboard() {
         )}
       </div>
 
-      <AgentOverview data={data} />
-
-      <div className={styles.grid}>
-        <DecisionFeed decisions={ledger.decisions} agent={agent} className={styles.grid__main} />
-        <div className={styles.grid__side}>
-          <ApprovalQueue approvals={ledger.approvals} agent={agent} preview={data.mode !== 'live'} />
-          <OwnerPanel agent={agent} paused={data.paused} allowanceLeftHbar={data.allowanceLeftHbar} hbarUsd={data.hbarUsd} preview={data.mode !== 'live'} />
-        </div>
-      </div>
+      <MyDripwise
+        agent={agent}
+        hbarUsd={data.hbarUsd}
+        demo={demo}
+        previewMessages={previewMessages}
+        publicFeed={
+          <DecisionFeed
+            decisions={recent}
+            agent={agent}
+            title="Latest decisions"
+            showOwner
+            empty="No decisions yet. They appear here as agents run."
+          />
+        }
+      />
     </WalletProvider>
   )
 }
