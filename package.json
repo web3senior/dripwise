@@ -42,6 +42,6 @@
     "eslint-config-next": "16.5.0",
     "sass": "^1.108.2"
   },
-  "packageManager": "pnpm@12.14.0",
+  "packageManager": "pnpm@10.34.9",
   "type": "module"
 }
