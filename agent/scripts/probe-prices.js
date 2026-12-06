@@ -1,24 +1,24 @@
 /**
- * Read-only check that the configured tokens have SaucerSwap pools and what they cost.
- * Needs no account: `node agent/scripts/probe-prices.js`
+ * Read-only check that every configured token has a SaucerSwap route from the funding stablecoin,
+ * and what $10 of it buys. Needs no account: `node agent/scripts/probe-prices.js`
  */
 
 import { getNetwork } from '../hedera/network.js'
-import { discoverPool, priceInHbar } from '../hedera/quote.js'
-import { hbarUsd } from '../hedera/hbarUsd.js'
+import { discoverRoute, priceUsd } from '../hedera/quote.js'
 import { loadTokens } from '../config.js'
+import { fundingFor } from '../../src/lib/funding.js'
 
 const network = getNetwork()
-const usd = await hbarUsd(network).catch(() => null)
-console.log(`Network ${network.name} · HBAR ${usd ? `$${usd}` : 'USD price unavailable'}`)
+const funding = fundingFor(network.name)
+console.log(`Network ${network.name} · budgets in ${funding.symbol} ${funding.tokenId} · relay ${network.jsonRpc}`)
 
 for (const token of loadTokens(network.name)) {
-  const pool = await discoverPool(network, token)
-  if (!pool) {
-    console.log(`${token.symbol.padEnd(8)} no WHBAR pool found`)
+  const route = await discoverRoute(network, funding, token)
+  if (!route) {
+    console.log(`${token.symbol.padEnd(8)} no route from ${funding.symbol} (no pool, or the relay refuses the quoter)`)
     continue
   }
-  const price = await priceInHbar(network, token, pool.fee)
-  const priceUsd = price && usd ? ` ≈ $${(price * usd).toPrecision(4)}` : ''
-  console.log(`${token.symbol.padEnd(8)} fee ${pool.fee} · ${pool.tokensPerHbar.toPrecision(6)} per HBAR · ${price?.toPrecision(6)} HBAR each${priceUsd}`)
+  const price = await priceUsd(network, route, funding, token)
+  const hops = route.fees.map((fee) => `fee ${fee}`).join(' → ')
+  console.log(`${token.symbol.padEnd(8)} ${route.tokens.join(' → ')} (${hops}) · $${price?.toPrecision(4)} each`)
 }

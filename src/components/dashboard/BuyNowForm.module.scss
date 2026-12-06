@@ -1,0 +1,23 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1.25rem;
+}
+
+.form__hint {
+  min-block-size: 1.25rem;
+  color: var(--text-muted);
+  font-size: var(--font-size-13);
+  text-align: center;
+
+  &--warn {
+    color: var(--amber);
+  }
+}
+
+.form__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}

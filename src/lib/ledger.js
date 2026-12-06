@@ -3,7 +3,7 @@
  * @description Server-only reads for the dashboard, all from public Hedera endpoints:
  *   - getPublicData(): the agent's setup, every decision on the ledger topic and every plan on
  *     the plans topic, cached briefly so a busy page never hammers the mirror node.
- *   - getAccountData(id): one wallet's plan, decisions, allowance and token associations.
+ *   - getAccountData(id): one wallet's plan, decisions, USDC budget and balance, and token associations.
  * The topic IDs come from agent/data/setup.json, which the agent writes on its first run, so the
  * operator never copies them by hand. Without it, the dashboard runs a preview.
  */
@@ -14,7 +14,8 @@ import path from 'node:path'
 import { cacheLife } from 'next/cache'
 import tokens from '../../agent/tokens.json'
 import { buildLedger } from './ledgerModel'
-import { latestPlans } from './plans'
+import { fromUnits, fundingFor } from './funding'
+import { latestPlans, manualBuys } from './plans'
 
 const NETWORKS = {
   testnet: { mirror: 'https://testnet.mirrornode.hedera.com', hashscan: 'https://hashscan.io/testnet' },
@@ -72,7 +73,9 @@ const settings = async () => {
     plansTopicId: setup.plansTopicId || process.env.DRIPWISE_PLANS_TOPIC_ID || null,
     auditTopicId: setup.auditTopicId || null,
     uaid: setup.uaid || null,
-    tokens: (tokens[network] ?? []).filter((token) => token.enabled !== false).map(({ symbol, name, tokenId }) => ({ symbol, name, tokenId })),
+    // The stablecoin budgets are approved in, and what can be bought with it (HBAR is native)
+    funding: fundingFor(network),
+    tokens: (tokens[network] ?? []).filter((token) => token.enabled !== false).map(({ symbol, name, tokenId, native = false }) => ({ symbol, name, tokenId, native })),
   }
 }
 
@@ -106,29 +109,58 @@ export const getPublicData = async () => {
 }
 
 /**
- * One wallet's view. Allowance and associations change the moment the user signs, so they are
- * read fresh; the topics come from the shared cache.
+ * One wallet's view. The USDC allowance, balance and associations change the moment the user
+ * signs, so they are read fresh; the topics come from the shared cache.
  */
 export const getAccountData = async (accountId) => {
   const data = await getPublicData()
   const { agent } = data
-  const mine = data.messages.filter((message) => message.body?.owner === accountId)
+  // News records belong to no one: they are shared by every decision made in that cycle
+  const mine = data.messages.filter((message) => message.body?.owner === accountId || message.body?.type === 'news')
+  const { funding } = agent
   const [plans, allowance, held, account] = await Promise.all([
     // Fresh, not the shared cache: a plan the user just saved must show on their next read
     agent.plansTopicId ? getJson(`${agent.mirror}/api/v1/topics/${agent.plansTopicId}/messages?order=desc&limit=100`) : null,
-    agent.agentAccountId ? getJson(`${agent.mirror}/api/v1/accounts/${accountId}/allowances/crypto?spender.id=${agent.agentAccountId}`) : null,
+    agent.agentAccountId
+      ? getJson(`${agent.mirror}/api/v1/accounts/${accountId}/allowances/tokens?spender.id=${agent.agentAccountId}&token.id=${funding.tokenId}`)
+      : null,
     getJson(`${agent.mirror}/api/v1/accounts/${accountId}/tokens?limit=100`),
     getJson(`${agent.mirror}/api/v1/accounts/${accountId}`),
   ])
-  const heldIds = new Set((held?.tokens ?? []).map((token) => token.token_id))
+  const heldTokens = held?.tokens ?? []
+  const heldIds = new Set(heldTokens.map((token) => token.token_id))
   const autoAssociates = account?.max_automatic_token_associations === -1
-  const allowanceTinybar = allowance?.allowances?.find((item) => item.spender === agent.agentAccountId)?.amount ?? 0
+  // `amount` is what is left of the allowance; `amount_granted` is what was first approved
+  // Buy-now requests the agent has not answered yet: they stay visible across refreshes
+  const answered = new Set(mine.map((message) => message.body?.request).filter(Boolean))
+  const pendingBuys = manualBuys((plans?.messages ?? []).map(decode), agent.tokens.map((token) => token.symbol))
+    .filter((buy) => buy.owner === accountId && !answered.has(buy.sequence))
+    .map(({ token, usd, sequence, at }) => ({ token, usd, sequence, at }))
+  const allowanceUnits = allowance?.allowances?.find((item) => item.spender === agent.agentAccountId && item.token_id === funding.tokenId)?.amount ?? 0
+  const stablecoin = heldTokens.find((token) => token.token_id === funding.tokenId)
   return {
     accountId,
     plan: latestPlans((plans?.messages ?? []).map(decode), agent.tokens.map((token) => token.symbol))[accountId] ?? null,
     ledger: buildLedger(mine, { hbarUsd: data.hbarUsd }),
-    allowanceHbar: Number(allowanceTinybar) / 1e8,
-    balanceHbar: account?.balance ? Number(account.balance.balance) / 1e8 : 0,
-    associated: Object.fromEntries(agent.tokens.map((token) => [token.symbol, autoAssociates || heldIds.has(token.tokenId)])),
+    pendingBuys,
+    budgetLeftUsd: fromUnits(allowanceUnits, funding.decimals),
+    balanceUsd: stablecoin ? fromUnits(stablecoin.balance, funding.decimals) : 0,
+    associated: Object.fromEntries(agent.tokens.map((token) => [token.symbol, token.native || autoAssociates || heldIds.has(token.tokenId)])),
   }
+}
+
+/** 0.0.123@1700000000.123456789, the SDK's transaction ID form */
+export const TRANSACTION_ID = /^0\.0\.\d{1,12}@\d{1,12}\.\d{1,9}$/
+
+/**
+ * A transaction's result from the mirror node: 'SUCCESS', another status, or null while it has not
+ * reached the mirror yet. Wallets submit for the user; this is how the page learns the outcome
+ * without opening a node connection from the browser.
+ */
+export const getTransactionResult = async (transactionId) => {
+  const { mirror } = await settings()
+  const [account, time] = transactionId.split('@')
+  const data = await getJson(`${mirror}/api/v1/transactions/${account}-${time.replace('.', '-')}`)
+  // A scheduled transaction lists the schedule create and the inner one: the first is the user's
+  return data?.transactions?.[0]?.result ?? null
 }

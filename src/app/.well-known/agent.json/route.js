@@ -18,7 +18,7 @@ export async function GET() {
     account: agent.agentAccountId,
     ledgerTopicId: agent.topicId,
     plansTopicId: agent.plansTopicId,
-    // Every HBAR-moving tool call, written by the Hedera Agent Kit's HcsAuditTrailHook
+    // Every money-moving tool call, written by the Hedera Agent Kit's HcsAuditTrailHook
     auditTopicId: agent.auditTopicId,
     framework: '@hashgraph/hedera-agent-kit',
     capabilities: ['smart-dca', 'news-sentiment', 'saucerswap-v2', 'hcs-audit-trail', 'scheduled-approvals'],

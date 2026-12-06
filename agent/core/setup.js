@@ -5,13 +5,17 @@
  * so a crash halfway never creates a second topic.
  *   - Ledger topic: only the agent's key can write, so every decision record is the agent's.
  *   - Plans topic: open to anyone; the paying wallet is the plan's owner.
- *   - Audit topic: the Agent Kit's HcsAuditTrailHook logs every HBAR-moving tool call to it.
+ *   - Audit topic: the Agent Kit's HcsAuditTrailHook logs every money-moving tool call to it.
+ *   - Router allowance: the agent holds the funding stablecoin and lets SaucerSwap's router spend it.
  */
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { fundingFor } from '../../src/lib/funding.js'
 
 const DATA_DIR = new URL('../data/', import.meta.url)
 const SETUP_URL = new URL('setup.json', DATA_DIR)
+// What the router may spend of the agent's USDC, in whole tokens. Lasts years at hackathon volumes.
+const ROUTER_ALLOWANCE = 1_000_000
 
 const readAll = () => {
   try {
@@ -66,10 +70,35 @@ export const ensureSetup = async ({ network, config, kit, log }) => {
     save()
   }
 
-  // The Agent Kit's HcsAuditTrailHook writes every HBAR-moving tool call here
+  // The Agent Kit's HcsAuditTrailHook writes every money-moving tool call here
   if (!setup.auditTopicId) {
     setup.auditTopicId = await createTopic(`Dripwise Agent Kit audit trail · agent ${config.agentAccountId}`, true)
     log({ type: 'setup', at: Date.now(), created: 'audit topic', topicId: setup.auditTopicId })
+    save()
+  }
+
+  // The agent swaps the USDC it pulls through SaucerSwap's router, so it must hold the token
+  // (association) and let the router spend it (allowance). The agent holds USDC only between a
+  // pull and its swap, so a large allowance exposes nothing at rest. Redone if the token or the
+  // router ever changes.
+  const funding = fundingFor(network.name)
+  if (setup.routerAllowance?.tokenId !== funding.tokenId || setup.routerAllowance?.router !== network.swapRouter) {
+    const [{ APPROVE_TOKEN_ALLOWANCE_TOOL, ASSOCIATE_TOKEN_TOOL }, { isAssociated }] = await Promise.all([
+      import('../hedera/kit.js'),
+      import('../hedera/mirror.js'),
+    ])
+    // Auto-association would let the account receive USDC, but an allowance needs a real association
+    if (!(await isAssociated(network, config.agentAccountId, funding.tokenId))) {
+      await kit.run(ASSOCIATE_TOKEN_TOOL, { tokenIds: [funding.tokenId] })
+      log({ type: 'setup', at: Date.now(), associated: funding.tokenId })
+    }
+    await kit.run(APPROVE_TOKEN_ALLOWANCE_TOOL, {
+      spenderAccountId: network.swapRouter,
+      tokenApprovals: [{ tokenId: funding.tokenId, amount: ROUTER_ALLOWANCE }],
+      transactionMemo: `dripwise: let the SaucerSwap router spend pulled ${funding.symbol}`,
+    })
+    setup.routerAllowance = { tokenId: funding.tokenId, router: network.swapRouter, amount: ROUTER_ALLOWANCE, at: Date.now() }
+    log({ type: 'setup', at: Date.now(), approved: `${ROUTER_ALLOWANCE} ${funding.symbol} for router ${network.swapRouter}` })
     save()
   }
 

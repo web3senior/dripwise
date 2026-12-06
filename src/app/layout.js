@@ -15,7 +15,7 @@ export const metadata = {
     template: '%s · Dripwise',
   },
   description:
-    'Dripwise buys the tokens you choose on a schedule, sizing every buy from price, volatility and the news, inside a budget you can revoke at any time. Every decision is recorded onchain.',
+    'Dripwise turns dollars into HBAR on a schedule, buying with USDC and sizing every buy from price, volatility and the news, inside a budget you can revoke at any time. Every decision is recorded onchain.',
   openGraph: { siteName: 'Dripwise', type: 'website', url: siteUrl },
 }
 

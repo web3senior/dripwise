@@ -12,7 +12,7 @@ const LINKS = [
   { href: '/#backtest', label: 'Backtest' },
 ]
 
-/** @param {'marketing'|'app'} [variant='marketing'] The app variant drops the section links. */
+/** @param {'marketing'|'app'} [variant='marketing'] The app variant is just the wordmark and theme toggle, as wide as the app column. */
 export default function SiteHeader({ variant = 'marketing' }) {
   return (
     <header className={clsx(styles.header, styles[`header--${variant}`])}>
@@ -29,13 +29,9 @@ export default function SiteHeader({ variant = 'marketing' }) {
         )}
         <div className={styles.header__actions}>
           <ThemeToggle />
-          {variant === 'marketing' ? (
+          {variant === 'marketing' && (
             <Button href="/dashboard" size="sm">
-              Open dashboard
-            </Button>
-          ) : (
-            <Button href="/" size="sm" variant="secondary">
-              Overview
+              Open app
             </Button>
           )}
         </div>

@@ -45,3 +45,7 @@
   gap: 0.625rem;
   margin-inline-start: auto;
 }
+
+.header--app .header__inner {
+  max-inline-size: calc(28rem + 2 * var(--page-gutter));
+}

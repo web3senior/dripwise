@@ -34,7 +34,7 @@ const STEPS = [
 const GUARDRAILS = [
   {
     title: 'A budget, not your wallet',
-    body: 'You grant an allowance from your own account. Dripwise can never spend past it, and you can revoke it in one transaction.',
+    body: 'You approve a USDC budget from your own wallet. Dripwise can never spend past it, and you can revoke it in one transaction.',
     icon: WalletIcon,
   },
   {
@@ -51,7 +51,8 @@ const GUARDRAILS = [
 
 const LEDGER_SAMPLE = `{
   "token": "HBAR",
-  "price": 0.0789,
+  "paidWith": "USDC",
+  "price": 0.186,
   "vs7dMean": -0.061,
   "volatility": "low",
   "sentiment": { "score": 0.2, "headline": "Council adds new member" },
@@ -76,12 +77,12 @@ export default function Home() {
               <em>Think</em> every time.
             </h1>
             <p className={styles.hero__lede}>
-              Dripwise buys the tokens you choose on a schedule and decides each amount from price, volatility and the
-              news, inside a budget you can take back at any time.
+              Dripwise turns dollars into HBAR on a schedule. It buys with your USDC and decides each amount from price,
+              volatility and the news, inside a budget you can take back at any time.
             </p>
             <div className={styles.hero__actions}>
               <Button href="/dashboard" size="lg">
-                Open dashboard <ArrowRightIcon size={16} aria-hidden="true" />
+                Open app <ArrowRightIcon size={16} aria-hidden="true" />
               </Button>
               <Button href="#how" size="lg" variant="quiet">
                 How it decides
@@ -169,7 +170,7 @@ export default function Home() {
             Start small. <em>Let it think.</em>
           </h2>
           <Button href="/dashboard" size="lg">
-            Open dashboard <ArrowRightIcon size={16} aria-hidden="true" />
+            Open app <ArrowRightIcon size={16} aria-hidden="true" />
           </Button>
         </section>
       </main>

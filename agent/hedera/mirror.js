@@ -3,27 +3,58 @@
  * Read-only REST; no key, no fees.
  */
 
+const ATTEMPTS = 3
+
+/** One mirror read. Network blips ("fetch failed", timeouts, 5xx) are retried; a 4xx is not. */
 const get = async (network, path) => {
-  const response = await fetch(`${network.mirror}${path}`, {
-    headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(15_000),
-  })
-  if (response.status === 404) return null
-  if (!response.ok) throw new Error(`Mirror ${response.status} for ${path}`)
-  return response.json()
+  for (let attempt = 1; ; attempt++) {
+    let response
+    try {
+      response = await fetch(`${network.mirror}${path}`, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(15_000),
+      })
+    } catch (error) {
+      if (attempt >= ATTEMPTS) throw new Error(`Mirror unreachable for ${path}: ${error.cause?.code ?? error.message}`)
+      await new Promise((resolve) => setTimeout(resolve, 1000 * attempt))
+      continue
+    }
+    if (response.status === 404) return null
+    if (response.status >= 500 && attempt < ATTEMPTS) {
+      await new Promise((resolve) => setTimeout(resolve, 1000 * attempt))
+      continue
+    }
+    if (!response.ok) throw new Error(`Mirror ${response.status} for ${path}`)
+    return response.json()
+  }
 }
 
-/** HBAR the owner still lets the agent spend, in HBAR (0 when there is no allowance) */
-export const hbarAllowanceLeft = async (network, ownerId, spenderId) => {
-  const data = await get(network, `/api/v1/accounts/${ownerId}/allowances/crypto?spender.id=${spenderId}`)
-  const allowance = data?.allowances?.find((item) => item.spender === spenderId)
-  return allowance ? Number(allowance.amount) / 1e8 : 0
+/** An account's balance of a token, in whole tokens (0 when it holds none) */
+export const tokenBalance = async (network, accountId, token) => {
+  const data = await get(network, `/api/v1/accounts/${accountId}/tokens?token.id=${token.tokenId}`)
+  const held = data?.tokens?.find((item) => item.token_id === token.tokenId)
+  return held ? Number(held.balance) / 10 ** token.decimals : 0
+}
+
+/**
+ * How much of a token the owner still lets the spender use, in whole tokens (0 with no allowance).
+ * The mirror's `amount` is what is left; `amount_granted` is what was first approved.
+ */
+export const tokenAllowanceLeft = async (network, ownerId, spenderId, token) => {
+  const data = await get(network, `/api/v1/accounts/${ownerId}/allowances/tokens?spender.id=${spenderId}&token.id=${token.tokenId}`)
+  const allowance = data?.allowances?.find((item) => item.spender === spenderId && item.token_id === token.tokenId)
+  return allowance ? Number(allowance.amount) / 10 ** token.decimals : 0
+}
+
+/** Whether an account is associated with a token. Approving an allowance needs this; auto-association is not enough. */
+export const isAssociated = async (network, accountId, tokenId) => {
+  const tokens = await get(network, `/api/v1/accounts/${accountId}/tokens?token.id=${tokenId}`)
+  return Boolean(tokens?.tokens?.length)
 }
 
 /** Whether an account can receive a token (associated, or has free auto-association slots) */
 export const canReceiveToken = async (network, accountId, tokenId) => {
-  const tokens = await get(network, `/api/v1/accounts/${accountId}/tokens?token.id=${tokenId}`)
-  if (tokens?.tokens?.length) return true
+  if (await isAssociated(network, accountId, tokenId)) return true
   const account = await get(network, `/api/v1/accounts/${accountId}`)
   return account?.max_automatic_token_associations === -1
 }

@@ -1,40 +1,34 @@
 .queue {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.5rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .queue__item {
-  display: grid;
-  gap: 0.5rem;
-  padding: 1.125rem;
-  border-radius: var(--radius);
-  background: var(--accent-soft);
-}
-
-.queue__amount {
-  font-family: var(--font-display);
-  font-size: 1.5rem;
-  line-height: 1.1;
-}
-
-.queue__reason {
-  color: var(--text-muted);
-  font-size: var(--font-size-14);
-}
-
-.queue__foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-block-start: 0.25rem;
+  padding: 0.875rem 0.875rem 0.875rem 1.125rem;
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
 }
 
-.queue__expiry {
-  color: var(--text-faint);
-  font-size: var(--font-size-12);
+.queue__text {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.queue__title {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.queue__ask {
+  color: var(--text-muted);
+  font-size: var(--font-size-14);
 }
 
 // NativeDialog owns centering, motion and backdrop. Only display goes under [open].

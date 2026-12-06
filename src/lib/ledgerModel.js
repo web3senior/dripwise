@@ -6,8 +6,21 @@
 
 const sum = (values) => values.reduce((total, value) => total + (Number(value) || 0), 0)
 
+// Feed links are outside input and end up in an <a href>: plain web links only
+const webUrl = (value) => (/^https?:\/\//i.test(String(value ?? '')) ? value : null)
+
+/** A `news` record → what was read: headlines (with links where the feed gave one) and the model's summary */
+const toNews = (record) => ({
+  source: record.source ?? null,
+  count: record.count ?? 0,
+  summary: record.sentiment?.reason ?? null,
+  items: (record.items ?? [])
+    .filter((item) => item?.title)
+    .map((item) => ({ title: String(item.title), url: webUrl(item.url), source: item.source ?? null })),
+})
+
 /** One HCS decision record → one feed row */
-const toRow = (record, message) => ({
+const toRow = (record, message, newsById = new Map()) => ({
   id: record.id,
   owner: record.owner ?? null,
   at: record.at,
@@ -15,11 +28,17 @@ const toRow = (record, message) => ({
   outcome: record.outcome ?? record.action ?? 'skip',
   usd: record.usd ?? 0,
   multiplier: record.multiplier ?? 0,
+  // How far the price sat from its rolling mean: -0.11 is 11% under
+  deviation: record.market?.deviation ?? null,
   reason: (record.reasons ?? []).join(' '),
   sentiment: record.sentiment?.score ?? null,
   sentimentReason: record.sentiment?.reason ?? null,
   headline: record.news?.top ?? null,
+  news: newsById.get(record.news?.id) ?? null,
   amountOut: record.amountOut ?? null,
+  // A buy-now the user asked for, and the plans-topic message it answered
+  manual: record.manual === true,
+  request: record.request ?? null,
   swapTx: record.tx?.swap ?? null,
   scheduleId: record.scheduleId ?? null,
   sequence: message?.sequence ?? null,
@@ -32,13 +51,15 @@ const toRow = (record, message) => ({
  */
 export const buildLedger = (messages, { hbarUsd = 0 } = {}) => {
   const records = messages.filter((message) => message.body && typeof message.body === 'object')
+  // News records are published before the decisions that cite them, so collect them first
+  const newsById = new Map(records.filter((message) => message.body.type === 'news' && message.body.id).map((message) => [message.body.id, toNews(message.body)]))
   const decisions = []
   const settled = new Map()
   const executedApprovals = []
 
   for (const message of records) {
     const record = message.body
-    if (record.type === 'decision') decisions.push(toRow(record, message))
+    if (record.type === 'decision') decisions.push(toRow(record, message, newsById))
     if (record.type === 'approval-executed' || record.type === 'approval-expired') {
       settled.set(record.id, record.type)
       if (record.type === 'approval-executed' && record.ok) executedApprovals.push(record)
@@ -47,7 +68,18 @@ export const buildLedger = (messages, { hbarUsd = 0 } = {}) => {
 
   const approvals = decisions
     .filter((row) => row.outcome === 'approval' && !settled.has(row.id))
-    .map((row) => ({ id: row.id, token: row.token, usd: row.usd, scheduleId: row.scheduleId, reason: row.reason, at: row.at }))
+    .map((row) => ({
+      id: row.id,
+      token: row.token,
+      usd: row.usd,
+      scheduleId: row.scheduleId,
+      reason: row.reason,
+      at: row.at,
+      deviation: row.deviation,
+      sentiment: row.sentiment,
+      news: row.news,
+      headline: row.headline,
+    }))
 
   const bought = decisions.filter((row) => row.outcome === 'execute')
   const allBodies = records.map((message) => message.body)
@@ -78,6 +110,7 @@ export const buildLedger = (messages, { hbarUsd = 0 } = {}) => {
       received,
     },
     prices,
-    lastDecisionAt: decisions[0]?.at ?? null,
+    // The schedule counts from the last planned buy; a buy-now does not move it
+    lastDecisionAt: decisions.find((row) => !row.manual)?.at ?? null,
   }
 }

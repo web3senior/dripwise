@@ -1,36 +1,30 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowsClockwiseIcon, ShieldCheckIcon, SlidersHorizontalIcon, WalletIcon } from '@phosphor-icons/react'
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react'
 import Button from '@/components/ui/Button'
 import { ContentSpinner } from '@/components/Loading'
 import { toast } from '@/components/NextToast'
 import { useWallet } from '@/components/wallet/WalletProvider'
-import { defaultPlan } from '@/lib/plans'
 import { formatAmount, formatUsd } from '@/lib/format'
 import { buildLedger } from '@/lib/ledgerModel'
 import { PREVIEW_ACCOUNT } from '@/lib/preview'
 import { useAgentActions } from './useAgentActions'
-import AgentOverview from './AgentOverview'
+import AgentHome from './AgentHome'
 import ApprovalQueue from './ApprovalQueue'
 import DecisionFeed from './DecisionFeed'
-import PlanCard from './PlanCard'
-import PlanForm from './PlanForm'
 import Panel from './Panel'
+import SetupWizard from './SetupWizard'
 import StartFlow from './StartFlow'
 import styles from './MyDripwise.module.scss'
 
 const MIRROR_LAG_MS = 6000
+// While a buy-now waits for the agent, check back this often so it turns into a buy on its own
+const PENDING_POLL_MS = 10_000
 const PLAN_FIELDS = ['amountUsd', 'everyHours', 'askAboveUsd', 'dailyCapUsd', 'active']
 
 const samePlan = (a, b) =>
   Boolean(a && b) && PLAN_FIELDS.every((field) => a[field] === b[field]) && [...a.tokens].sort().join() === [...b.tokens].sort().join()
-
-const HOW = [
-  { icon: WalletIcon, title: 'Your money stays with you', text: 'You approve a budget. Dripwise pulls only what each buy needs, and the tokens land straight in your wallet.' },
-  { icon: SlidersHorizontalIcon, title: 'Smarter than a fixed buy', text: 'It buys more when the price dips, less when it spikes, and skips when the news turns bad.' },
-  { icon: ShieldCheckIcon, title: 'You can stop it any time', text: 'Big buys wait for your OK. Pause, edit or cancel your budget from this page.' },
-]
 
 /**
  * The connected user's whole Dripwise, decided by what their wallet already has:
@@ -38,7 +32,7 @@ const HOW = [
  * In the preview (no live agent on this server) a sample wallet walks the same flow and every
  * signature succeeds without sending anything.
  */
-export default function MyDripwise({ agent, hbarUsd, demo, previewMessages, publicFeed }) {
+export default function MyDripwise({ agent, hbarUsd, demo, note, previewMessages }) {
   const wallet = useWallet()
   const actions = useAgentActions({ agent, demo })
   const flowRef = useRef(null)
@@ -89,9 +83,16 @@ export default function MyDripwise({ agent, hbarUsd, demo, previewMessages, publ
 
   useEffect(() => () => clearTimeout(refreshTimer.current), [])
 
+  const waiting = !demo && Boolean(account?.pendingBuys?.length)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(refresh, PENDING_POLL_MS)
+    return () => clearInterval(timer)
+  }, [waiting, refresh])
+
   const connect = async () => {
     if (demo) {
-      setAccount({ accountId: PREVIEW_ACCOUNT, plan: null, ledger: buildLedger([]), allowanceHbar: 0, balanceHbar: 20000, associated: {} })
+      setAccount({ accountId: PREVIEW_ACCOUNT, plan: null, ledger: buildLedger([]), budgetLeftUsd: 0, balanceUsd: 1000, associated: {} })
       setDemoConnected(true)
       return
     }
@@ -122,18 +123,25 @@ export default function MyDripwise({ agent, hbarUsd, demo, previewMessages, publ
     refreshTimer.current = setTimeout(refresh, MIRROR_LAG_MS)
   }
 
+  // Cancelled while the wallet was still asking: a late approval still goes out, so look again soon
+  const onFlowAbort = () => {
+    toast('Stopped waiting. If you already approved in your wallet, it shows up here shortly.', 'info')
+    clearTimeout(refreshTimer.current)
+    refreshTimer.current = setTimeout(refresh, MIRROR_LAG_MS * 2)
+  }
+
   const planSteps = (plan, budgetUsd) => {
     const steps = []
-    const budgetHbar = Math.round(budgetUsd / hbarUsd)
-    if (Math.abs(budgetHbar - account.allowanceHbar) >= 1) {
+    if (Math.abs(budgetUsd - account.budgetLeftUsd) >= 0.01) {
       steps.push({
         key: 'budget',
         title: `Approve a ${formatUsd(budgetUsd)} budget`,
-        hint: `Lets Dripwise spend up to ${formatAmount(budgetHbar)} HBAR from your wallet. You can cancel it any time.`,
-        run: () => actions.setBudget(budgetHbar),
+        hint: `Lets Dripwise spend up to ${formatAmount(budgetUsd)} ${agent.funding.symbol} from your wallet, one buy at a time. You can cancel it any time.`,
+        run: () => actions.setBudget(budgetUsd),
       })
     }
-    const missing = agent.tokens.filter((token) => plan.tokens.includes(token.symbol) && !account.associated[token.symbol])
+    // HBAR needs no association; a token does, so its buys can arrive
+    const missing = agent.tokens.filter((token) => !token.native && plan.tokens.includes(token.symbol) && !account.associated[token.symbol])
     if (missing.length) {
       steps.push({
         key: 'tokens',
@@ -153,7 +161,7 @@ export default function MyDripwise({ agent, hbarUsd, demo, previewMessages, publ
     const apply = (current) => ({
       ...current,
       plan: { ...plan, owner: current.accountId, savedAt: current.plan?.savedAt ?? Date.now() },
-      allowanceHbar: budgetHbar,
+      budgetLeftUsd: budgetUsd,
       associated: { ...current.associated, ...Object.fromEntries(plan.tokens.map((symbol) => [symbol, true])) },
       // The preview fills in a sample history so the running view has something to show
       ledger: demo && !current.plan ? buildLedger(previewMessages, { hbarUsd }) : current.ledger,
@@ -178,40 +186,53 @@ export default function MyDripwise({ agent, hbarUsd, demo, previewMessages, publ
         { key: 'budget', title: 'Cancel your budget', hint: 'Dripwise can no longer spend anything from your wallet.', run: () => actions.setBudget(0) },
         { key: 'plan', title: 'Turn off your plan', hint: 'A short public note, paid by your wallet.', run: () => actions.savePlan({ ...account.plan, active: false }) },
       ],
-      (current) => ({ ...current, allowanceHbar: 0, plan: { ...current.plan, active: false } }),
+      (current) => ({ ...current, budgetLeftUsd: 0, plan: { ...current.plan, active: false } }),
+    )
+
+  const buyNow = ({ token, usd }) =>
+    runFlow(
+      'Buy now',
+      [
+        {
+          key: 'buy',
+          title: `Buy ${formatUsd(usd)} of ${token}`,
+          hint: `A short public note, paid by your wallet, that asks Dripwise to buy now from your ${agent.funding.symbol} budget.`,
+          run: () => actions.buyNow({ token, usd }),
+        },
+      ],
+      (current) => {
+        if (!demo) return { ...current, pendingBuys: [...(current.pendingBuys ?? []), { token, usd, sequence: `local-${Date.now()}`, at: Date.now() }] }
+        // The preview has no agent to answer, so the buy lands at once at the sample price
+        const price = current.ledger.prices[token]?.at(-1) ?? hbarUsd ?? 0.05
+        const amountOut = Math.round((usd / price) * 100) / 100
+        const row = { id: `buy-${Date.now()}`, at: Date.now(), token, outcome: 'execute', usd, multiplier: 1, manual: true, reason: `You asked for ${usd} USD of ${token} now.`, amountOut, news: null, sentiment: null }
+        const { totals } = current.ledger
+        return {
+          ...current,
+          budgetLeftUsd: Math.max(0, current.budgetLeftUsd - usd),
+          ledger: {
+            ...current.ledger,
+            decisions: [row, ...current.ledger.decisions],
+            totals: { ...totals, spentUsd: totals.spentUsd + usd, buys: totals.buys + 1, received: { ...totals.received, [token]: (totals.received[token] ?? 0) + amountOut } },
+          },
+        }
+      },
     )
 
   let body
   if (!accountId) {
     body = (
-      <>
-        <section className={styles.connect}>
-          <div className={styles.connect__copy}>
-            <h2 className={styles.connect__title}>Start your agent in a minute.</h2>
-            <p className={styles.connect__text}>
-              Connect a Hedera wallet such as HashPack, pick what to buy and how much, and approve a budget. Dripwise does the rest.
-            </p>
-            <div className={styles.connect__actions}>
-              <Button size="lg" onClick={connect} disabled={!demo && (!wallet.configured || wallet.status === 'connecting')}>
-                {wallet.status === 'connecting' ? 'Connecting…' : demo ? 'Try with a sample wallet' : 'Connect wallet'}
-              </Button>
-              {!demo && !wallet.configured && <p className={styles.connect__note}>Wallet connection is not set up on this server yet.</p>}
-            </div>
-          </div>
-          <ul className={styles.how}>
-            {HOW.map(({ icon: Icon, title, text }) => (
-              <li key={title} className={styles.how__item}>
-                <Icon size={20} aria-hidden="true" className={styles.how__icon} />
-                <span>
-                  <span className={styles.how__title}>{title}</span>
-                  <span className={styles.how__text}>{text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        {publicFeed}
-      </>
+      <section className={styles.connect}>
+        <svg className={styles.connect__drop} viewBox="0 0 16 20" aria-hidden="true">
+          <path d="M8 1.5C8 1.5 2 8.6 2 12.6A6 6 0 0 0 14 12.6C14 8.6 8 1.5 8 1.5Z" />
+        </svg>
+        <h2 className={styles.connect__title}>Buy crypto, a little at a time</h2>
+        <p className={styles.connect__text}>More on dips. Less on spikes. Stop any time.</p>
+        <Button size="lg" className={styles.connect__go} onClick={connect} disabled={!demo && (!wallet.configured || wallet.status === 'connecting')}>
+          {wallet.status === 'connecting' ? 'Connecting…' : demo ? 'Try it' : 'Connect wallet'}
+        </Button>
+        {!demo && !wallet.configured && <p className={styles.connect__note}>Wallet connection is not set up on this server yet.</p>}
+      </section>
     )
   } else if (loadError) {
     body = (
@@ -228,83 +249,63 @@ export default function MyDripwise({ agent, hbarUsd, demo, previewMessages, publ
     body = <ContentSpinner className={styles.loading} />
   } else if (!account.plan) {
     body = (
-      <div className={styles.setup}>
-        <Panel title="Set up your agent" className={styles.setup__form}>
-          <PlanForm
-            tokens={agent.tokens}
-            initial={defaultPlan(agent.tokens.map((token) => token.symbol))}
-            initialBudgetUsd={300}
-            hbarUsd={hbarUsd}
-            balanceHbar={account.balanceHbar}
-            submitLabel="Start Dripwise"
-            onSubmit={(plan, budgetUsd) => savePlan('Start Dripwise', plan, budgetUsd)}
-          />
-        </Panel>
-        <ul className={styles.how}>
-          {HOW.map(({ icon: Icon, title, text }) => (
-            <li key={title} className={styles.how__item}>
-              <Icon size={20} aria-hidden="true" className={styles.how__icon} />
-              <span>
-                <span className={styles.how__title}>{title}</span>
-                <span className={styles.how__text}>{text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      <SetupWizard
+        tokens={agent.tokens}
+        funding={agent.funding}
+        balanceUsd={account.balanceUsd}
+        onSubmit={(plan, budgetUsd) => savePlan('Start Dripwise', plan, budgetUsd)}
+      />
     )
   } else {
+    const { approvals } = account.ledger
     body = (
       <>
-        <AgentOverview plan={account.plan} ledger={account.ledger} hbarUsd={hbarUsd} allowanceHbar={account.allowanceHbar} />
-        <div className={styles.grid}>
-          <DecisionFeed
-            decisions={account.ledger.decisions}
-            agent={agent}
-            title="Your decisions"
-            empty="No decisions yet. Your first one lands at the next scheduled buy."
-            className={styles.grid__main}
+        <AgentHome
+          plan={account.plan}
+          ledger={account.ledger}
+          tokens={agent.tokens}
+          funding={agent.funding}
+          budgetLeftUsd={account.budgetLeftUsd}
+          balanceUsd={account.balanceUsd}
+          onToggle={togglePlan}
+          onSave={(plan, budgetUsd) => savePlan('Update your plan', plan, budgetUsd)}
+          onStop={stop}
+          onBuyNow={buyNow}
+        />
+        {approvals.length > 0 && (
+          <ApprovalQueue
+            key={approvals.map((item) => item.id).join()}
+            approvals={approvals}
+            baseUsd={account.plan.amountUsd}
+            hashscan={agent.hashscan}
+            onApprove={actions.approveBuy}
+            demo={demo}
           />
-          <div className={styles.grid__side}>
-            <ApprovalQueue
-              key={account.ledger.approvals.map((item) => item.id).join()}
-              approvals={account.ledger.approvals}
-              hashscan={agent.hashscan}
-              askAboveUsd={account.plan.askAboveUsd}
-              onApprove={actions.approveBuy}
-              demo={demo}
-            />
-            <PlanCard
-              plan={account.plan}
-              agent={agent}
-              tokens={agent.tokens}
-              hbarUsd={hbarUsd}
-              allowanceHbar={account.allowanceHbar}
-              balanceHbar={account.balanceHbar}
-              onToggle={togglePlan}
-              onSave={(plan, budgetUsd) => savePlan('Update your plan', plan, budgetUsd)}
-              onStop={stop}
-            />
-          </div>
-        </div>
+        )}
+        <DecisionFeed decisions={account.ledger.decisions} pending={account.pendingBuys ?? []} agent={agent} empty="Your first buy shows up here." />
       </>
     )
   }
 
   return (
     <>
+      {note && (!accountId || !demo) && (
+        <p className={styles.note} role="note">
+          {note}
+        </p>
+      )}
       {accountId && (
         <div className={styles.wallet}>
           <span className={styles.wallet__dot} aria-hidden="true" />
           <span className="num">{accountId}</span>
-          {demo && <span className={styles.wallet__tag}>Sample</span>}
+          {demo && <span className={styles.wallet__tag}>Preview</span>}
           <Button size="sm" variant="quiet" onClick={disconnect}>
             Disconnect
           </Button>
         </div>
       )}
       {body}
-      <StartFlow ref={flowRef} title={flowTitle} onDone={onFlowDone} />
+      <StartFlow ref={flowRef} title={flowTitle} onDone={onFlowDone} onAbort={onFlowAbort} />
     </>
   )
 }

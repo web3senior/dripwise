@@ -18,7 +18,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 # Dripwise conventions
 
-Dripwise is an AI agent that dollar-cost averages into tokens on Hedera, sizing each buy from price, volatility and news sentiment, inside a user-granted allowance. Every decision is logged to an HCS topic. This app is the dashboard at dripwise.trade; the agent service will live alongside it.
+Dripwise is an AI agent that dollar-cost averages a user's USDC into HBAR (or tokens) on Hedera, sizing each buy from price, volatility and news sentiment, inside a user-granted USDC allowance. Every decision is logged to an HCS topic. This app is the dashboard at dripwise.trade; the agent service will live alongside it.
 
 ## Code
 * **Indentation:** 2 spaces, never tabs. No semicolons, single quotes (match existing files).
@@ -47,7 +47,8 @@ Dripwise is an AI agent that dollar-cost averages into tokens on Hedera, sizing 
 * `agent/` is plain Node ESM (the package is `"type": "module"`), run with `node`, tested with `node --test agent/test/`.
 * `agent/core` is chain-agnostic and must not import from `agent/hedera`; the loop receives Hedera functions through `ctx.chain`.
 * Sizing rules (`policy.js`) and guards (`guard.js`) are pure and fully tested. Guards may only shrink or hold a buy. Any rule change needs a test and a README table update.
-* Code shared by the agent and the site lives in `src/lib` with no `@/` imports and no `server-only` (`sentiment.js`, `ledgerModel.js`, `plans.js`).
+* Code shared by the agent and the site lives in `src/lib` with no `@/` imports and no `server-only` (`sentiment.js`, `ledgerModel.js`, `plans.js`, `funding.js`).
+* Budgets are in the funding stablecoin from `src/lib/funding.js` (USDC). Every buy routes through WHBAR on SaucerSwap; HBAR itself is a `native` token in `tokens.json`, delivered with `unwrapWHBAR`.
 * Every agent action is published to HCS with its reasons and costs. Never act silently.
 * Every transaction the agent signs goes through the Hedera Agent Kit (`agent/hedera/kit.js`): use a core tool, or add a `BaseTransactionTool` to `agent/hedera/plugin.js`. Never build and execute a raw SDK transaction from the agent, or it skips the spend policy and the audit hook.
 * `kit.run()` throws on failure (the kit itself returns failures as results). New money-moving tools go in `MONEY_TOOLS` so the policy and the audit hook cover them.

@@ -9,9 +9,10 @@
 
 import { loadConfig, loadTokens } from './config.js'
 import { getNetwork } from './hedera/network.js'
-import { runCycle } from './core/loop.js'
+import { runCycle, runManualBuys } from './core/loop.js'
 import { ensureSetup } from './core/setup.js'
 import { createModelClient } from '../src/lib/sentiment.js'
+import { fundingFor } from '../src/lib/funding.js'
 
 const args = new Set(process.argv.slice(2))
 const once = args.has('--once')
@@ -20,6 +21,7 @@ const dryRun = args.has('--dry-run') || process.env.DRIPWISE_DRY_RUN === '1'
 const network = getNetwork()
 const config = loadConfig({ requireAccount: !dryRun })
 const tokens = loadTokens(network.name)
+const funding = fundingFor(network.name)
 
 const log = (record) => console.log(JSON.stringify(record))
 
@@ -57,7 +59,7 @@ const loadX402Fetch = async (key) => {
 
 const { client, key, chain, createKit } = dryRun ? { client: null, key: null, chain: null, createKit: null } : await loadChain()
 // Setup creates the topics through the kit, then the working kit audits to the new audit topic
-const kitFor = (auditTopicId) => createKit({ client, agentAccountId: config.agentAccountId, network, auditTopicId })
+const kitFor = (auditTopicId) => createKit({ client, agentAccountId: config.agentAccountId, network, funding, auditTopicId })
 const setup = dryRun ? null : await ensureSetup({ network, config, kit: kitFor(null), log })
 const kit = dryRun ? null : kitFor(setup.auditTopicId)
 if (kit) log({ type: 'kit', at: Date.now(), tools: kit.tools, auditTopicId: setup.auditTopicId })
@@ -66,6 +68,7 @@ const ctx = {
   setup,
   network,
   tokens,
+  funding,
   chain,
   client,
   kit,
@@ -74,32 +77,65 @@ const ctx = {
   log,
 }
 
-log({ type: 'start', at: Date.now(), network: network.name, dryRun, tokens: tokens.map((token) => token.symbol), sentiment: Boolean(ctx.model), ...setup })
+log({ type: 'start', at: Date.now(), network: network.name, dryRun, fundedWith: funding.symbol, tokens: tokens.map((token) => token.symbol), sentiment: Boolean(ctx.model), ...setup })
 
-const cycle = async (forceBuy = false) => {
-  try {
-    const result = await runCycle({ ...ctx, forceBuy })
-    log({ type: 'cycle', at: Date.now(), plans: result.plans, due: result.due })
-  } catch (error) {
-    log({ type: 'error', at: Date.now(), stage: 'cycle', message: error.message })
-  }
-}
+// The cycle and the buy-now check share the state file and the account, so they take turns
+let queue = Promise.resolve()
+const serial = (job) => (queue = queue.then(job, job))
+
+const cycle = (forceBuy = false) =>
+  serial(async () => {
+    try {
+      const result = await runCycle({ ...ctx, forceBuy })
+      log({ type: 'cycle', at: Date.now(), plans: result.plans, due: result.due })
+    } catch (error) {
+      log({ type: 'error', at: Date.now(), stage: 'cycle', message: error.message })
+    }
+  })
+
+const manual = () =>
+  serial(async () => {
+    try {
+      const handled = await runManualBuys(ctx)
+      if (handled) log({ type: 'manual', at: Date.now(), handled })
+    } catch (error) {
+      log({ type: 'error', at: Date.now(), stage: 'manual', message: error.message })
+    }
+  })
 
 if (once) {
   await cycle(true)
+  await manual()
   client?.close()
 } else {
   let timer = null
+  let manualTimer = null
+  let stopping = false
   const tick = async () => {
     await cycle()
-    timer = setTimeout(tick, config.engine.sampleMinutes * 60_000)
+    if (!stopping) timer = setTimeout(tick, config.engine.sampleMinutes * 60_000)
   }
-  const stop = () => {
+  const manualTick = async () => {
+    await manual()
+    if (!stopping) manualTimer = setTimeout(manualTick, config.engine.manualSeconds * 1000)
+  }
+  // Ctrl+C lets a buy in progress finish (a user's USDC may be with the agent); a second one forces
+  const stop = async () => {
+    if (stopping) {
+      log({ type: 'stop', at: Date.now(), forced: true })
+      process.exit(1)
+    }
+    stopping = true
     clearTimeout(timer)
+    clearTimeout(manualTimer)
+    log({ type: 'stopping', at: Date.now(), message: 'Finishing the current step. Press Ctrl+C again to force.' })
+    await queue
     client?.close()
+    log({ type: 'stop', at: Date.now() })
     process.exit(0)
   }
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
   tick()
+  manualTick()
 }

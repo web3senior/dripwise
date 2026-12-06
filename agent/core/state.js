@@ -4,16 +4,23 @@
  */
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-const DATA_DIR = new URL('../data/', import.meta.url)
+// DRIPWISE_DATA_DIR lets tests use a scratch folder instead of the agent's real memory
+const DATA_DIR = process.env.DRIPWISE_DATA_DIR ? pathToFileURL(`${resolve(process.env.DRIPWISE_DATA_DIR)}/`) : new URL('../data/', import.meta.url)
 const STATE_URL = new URL('state.json', DATA_DIR)
 const MAX_SAMPLES = 500
 
-const empty = () => ({ prices: {}, pools: {}, owners: {}, pending: [], totals: { spentUsd: 0, costsUsd: 0 } })
+// routes: symbol → {tokens, fees}, the SaucerSwap route from the funding stablecoin
+const empty = () => ({ prices: {}, routes: {}, owners: {}, pending: [], totals: { spentUsd: 0, costsUsd: 0 } })
 
 export const loadState = () => {
   try {
-    return { ...empty(), ...JSON.parse(readFileSync(STATE_URL, 'utf8')) }
+    const saved = JSON.parse(readFileSync(STATE_URL, 'utf8'))
+    // `pools` held HBAR-funded fee tiers from before budgets moved to a stablecoin: rediscover
+    delete saved.pools
+    return { ...empty(), ...saved }
   } catch {
     return empty()
   }

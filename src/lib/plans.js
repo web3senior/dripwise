@@ -82,6 +82,43 @@ export const latestPlans = (messages, allowedTokens) => {
   return plans
 }
 
+/**
+ * A one-off "buy now". Posted to the same plans topic by the paying wallet, so the request is as
+ * owned and as public as a plan. It is paid from the same allowance and counts toward the daily
+ * cap; it needs no second signature because the request itself is one. Requests older than the
+ * TTL are ignored, so a restarted agent never replays an old one.
+ */
+export const MANUAL_BUY_TTL_MS = 30 * 60 * 1000
+
+export const buyMessage = ({ token, usd }) => JSON.stringify({ v: 1, type: 'buy', token, usd, at: Date.now() })
+
+/** @returns {{token: string, usd: number}|null} A safe buy request, or null when the message is not one */
+export const normalizeBuy = (body, allowedTokens) => {
+  if (!body || body.type !== 'buy' || !allowedTokens.includes(body.token)) return null
+  const usd = Number(body.usd)
+  if (!Number.isFinite(usd) || usd <= 0) return null
+  return { token: body.token, usd: money(clamp(usd, LIMITS.minAmountUsd, LIMITS.maxAmountUsd)) }
+}
+
+/**
+ * Fresh buy-now requests from plans-topic messages, oldest first.
+ * @param {{payer: string, body: object|null, sequence: number, consensusAt?: string}[]} messages
+ * @param {string[]} allowedTokens
+ * @param {{afterSequence?: number, now?: number}} [options] skip requests at or before this sequence
+ * @returns {{owner: string, token: string, usd: number, sequence: number, at: number}[]}
+ */
+export const manualBuys = (messages, allowedTokens, { afterSequence = 0, now = Date.now() } = {}) =>
+  messages
+    .map((message) => {
+      if (!message.payer || !(message.sequence > afterSequence)) return null
+      const at = message.consensusAt ? Number(message.consensusAt) * 1000 : now
+      if (now - at > MANUAL_BUY_TTL_MS) return null
+      const buy = normalizeBuy(message.body, allowedTokens)
+      return buy && { ...buy, owner: message.payer, sequence: message.sequence, at }
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.sequence - b.sequence)
+
 /** "about $10 of SAUCE, daily" */
 export const describePlan = (plan) => {
   const frequency = FREQUENCIES.find((option) => option.hours === plan.everyHours)?.label.toLowerCase() ?? `every ${plan.everyHours} hours`

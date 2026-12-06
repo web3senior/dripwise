@@ -8,13 +8,13 @@ const absolute = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric',
 /**
  * "5 min. ago", computed in the browser. The server renders a fixed UTC timestamp instead, since
  * reading the clock during a prerender would freeze it into the shell. `future` marks a due time:
- * once it has passed it reads "Due now" rather than counting into the past.
+ * once it has passed it reads "due now" (it follows a label such as "Next buy") rather than counting into the past.
  */
 export default function RelativeTime({ at, future = false, className }) {
   const [label, setLabel] = useState(() => `${absolute.format(at)} UTC`)
 
   useEffect(() => {
-    const update = () => setLabel(future && at <= Date.now() ? 'Due now' : formatRelative(at))
+    const update = () => setLabel(future && at <= Date.now() ? 'due now' : formatRelative(at))
     update()
     const timer = setInterval(update, 60_000)
     return () => clearInterval(timer)

@@ -7,12 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "agent": "node --env-file-if-exists=.env.local agent/run.js",
-    "agent:once": "node --env-file-if-exists=.env.local agent/run.js --once",
+    "agent": "node --use-env-proxy --env-file-if-exists=.env.local agent/run.js",
+    "agent:once": "node --use-env-proxy --env-file-if-exists=.env.local agent/run.js --once",
     "agent:test": "node --test agent/test/",
     "backtest": "node backtest/run.js",
-    "agent:dry": "node --env-file-if-exists=.env.local agent/run.js --once --dry-run",
-    "agent:probe": "node --env-file-if-exists=.env.local agent/scripts/probe-prices.js"
+    "agent:dry": "node --use-env-proxy --env-file-if-exists=.env.local agent/run.js --once --dry-run",
+    "agent:probe": "node --use-env-proxy --env-file-if-exists=.env.local agent/scripts/probe-prices.js"
   },
   "dependencies": {
     "@hashgraph/hedera-agent-kit": "^4.2.0",

@@ -25,13 +25,13 @@ const parse = (value) => {
  * @param {{symbol: string, name: string}[]} props.tokens
  * @param {object} props.initial Plan values to start from
  * @param {number} props.initialBudgetUsd
- * @param {number} props.hbarUsd
- * @param {number|null} props.balanceHbar The wallet's balance, to warn before asking for more
+ * @param {{symbol: string}} props.funding The stablecoin budgets are in
+ * @param {number|null} props.balanceUsd The wallet's stablecoin balance, to warn before asking for more
  * @param {string} props.submitLabel
  * @param {(plan: object, budgetUsd: number) => void} props.onSubmit
  * @param {() => void} [props.onCancel]
  */
-export default function PlanForm({ tokens, initial, initialBudgetUsd, hbarUsd, balanceHbar, submitLabel, onSubmit, onCancel }) {
+export default function PlanForm({ tokens, initial, initialBudgetUsd, funding, balanceUsd, submitLabel, onSubmit, onCancel }) {
   const id = useId()
   const [selected, setSelected] = useState(initial.tokens)
   const [amount, setAmount] = useState(String(initial.amountUsd))
@@ -42,7 +42,6 @@ export default function PlanForm({ tokens, initial, initialBudgetUsd, hbarUsd, b
 
   const amountUsd = parse(amount)
   const budgetUsd = parse(budget)
-  const budgetHbar = hbarUsd ? budgetUsd / hbarUsd : 0
   const buysPerMonth = HOURS_PER_MONTH / everyHours
   const buysCovered = amountUsd ? Math.floor(budgetUsd / amountUsd) : 0
 
@@ -50,7 +49,10 @@ export default function PlanForm({ tokens, initial, initialBudgetUsd, hbarUsd, b
     tokens: selected.length ? null : 'Pick at least one token.',
     amount: amountUsd >= LIMITS.minAmountUsd && amountUsd <= LIMITS.maxAmountUsd ? null : `Between ${formatUsd(LIMITS.minAmountUsd)} and ${formatUsd(LIMITS.maxAmountUsd)}.`,
     budget: budgetUsd >= amountUsd ? null : 'Enough for at least one buy.',
-    balance: balanceHbar !== null && budgetHbar > balanceHbar ? `Your wallet holds ${formatAmount(balanceHbar)} HBAR. Buys past that will be skipped until you top up.` : null,
+    balance:
+      balanceUsd !== null && budgetUsd > balanceUsd
+        ? `Your wallet holds ${formatAmount(balanceUsd)} ${funding.symbol}. Buys past that will be skipped until you top up.`
+        : null,
   }
   const valid = !errors.tokens && !errors.amount && !errors.budget
 
@@ -143,10 +145,10 @@ export default function PlanForm({ tokens, initial, initialBudgetUsd, hbarUsd, b
           error={errors.budget}
           hint={
             <>
-              The most Dripwise may spend from your wallet, about <span className="num">{formatAmount(budgetHbar)}</span> HBAR. That covers
+              The most Dripwise may spend from your {funding.symbol}. That covers
               about {buysCovered} {buysCovered === 1 ? 'buy' : 'buys'}
               {buysPerMonth >= 1 && buysCovered > 0 ? `, around ${Math.max(1, Math.round((buysCovered / buysPerMonth) * 4))} weeks` : ''}. Your
-              HBAR stays in your wallet until each buy.
+              {funding.symbol} stays in your wallet until each buy.
             </>
           }
         />

@@ -11,18 +11,23 @@ import styles from './StartFlow.module.scss'
 /**
  * The wallet approvals behind one button press, shown as a short checklist so a first-time user
  * knows why their wallet keeps asking. Steps run in order; a failed or rejected step can be
- * retried from where it stopped, without repeating the ones already signed.
+ * retried from where it stopped, without repeating the ones already signed. Cancel is always
+ * there: a wallet that never answers must not trap the user. A cancelled run is abandoned (its
+ * late result is ignored), though anything the user already approved in the wallet still goes out.
  *
  * `ref.current.start(steps)` opens it; each step is `{ key, title, hint, run }`.
  */
-const StartFlow = forwardRef(function StartFlow({ title, onDone }, ref) {
+const StartFlow = forwardRef(function StartFlow({ title, onDone, onAbort }, ref) {
   const dialogRef = useRef(null)
+  // Bumped on every run and on cancel, so an abandoned run's late result changes nothing
+  const runId = useRef(0)
   const [steps, setSteps] = useState([])
   const [status, setStatus] = useState({})
   const [error, setError] = useState(null)
   const [running, setRunning] = useState(false)
 
   const runFrom = async (list, startAt) => {
+    const id = ++runId.current
     setRunning(true)
     setError(null)
     for (let index = startAt; index < list.length; index += 1) {
@@ -30,8 +35,10 @@ const StartFlow = forwardRef(function StartFlow({ title, onDone }, ref) {
       setStatus((current) => ({ ...current, [step.key]: 'active' }))
       try {
         await step.run()
+        if (id !== runId.current) return
         setStatus((current) => ({ ...current, [step.key]: 'done' }))
       } catch (failure) {
+        if (id !== runId.current) return
         setStatus((current) => ({ ...current, [step.key]: 'failed' }))
         setError({ index, message: failure?.message || 'The wallet did not sign' })
         setRunning(false)
@@ -41,6 +48,15 @@ const StartFlow = forwardRef(function StartFlow({ title, onDone }, ref) {
     setRunning(false)
     dialogRef.current?.close()
     onDone?.()
+  }
+
+  /** Stop waiting: closes now, whatever the wallet is doing */
+  const abort = () => {
+    runId.current += 1
+    const wasRunning = running
+    setRunning(false)
+    dialogRef.current?.close()
+    if (wasRunning) onAbort?.()
   }
 
   useImperativeHandle(ref, () => ({
@@ -53,16 +69,17 @@ const StartFlow = forwardRef(function StartFlow({ title, onDone }, ref) {
     },
   }))
 
-  const allowClose = !running
-
   return (
     <NativeDialog
       ref={dialogRef}
       className={styles.flow}
       appear="zoom"
-      lightDismiss={allowClose}
+      // A stray click outside should not abandon a signature in progress; Escape and Cancel can
+      lightDismiss={!running}
       onCancel={(event) => {
-        if (!allowClose) event.preventDefault()
+        if (!running) return
+        event.preventDefault()
+        abort()
       }}
     >
       <h2 className={styles.flow__title}>{title}</h2>
@@ -91,13 +108,18 @@ const StartFlow = forwardRef(function StartFlow({ title, onDone }, ref) {
       <div className={styles.flow__actions}>
         {error ? (
           <>
-            <Button variant="quiet" onClick={() => dialogRef.current?.close()}>
+            <Button variant="quiet" onClick={abort}>
               Cancel
             </Button>
             <Button onClick={() => runFrom(steps, error.index)}>Try again</Button>
           </>
         ) : (
-          <p className={styles.flow__wait}>{running ? 'Waiting for your wallet…' : ''}</p>
+          <>
+            {running && <p className={styles.flow__wait}>Waiting for your wallet…</p>}
+            <Button variant="quiet" onClick={abort}>
+              Cancel
+            </Button>
+          </>
         )}
       </div>
     </NativeDialog>

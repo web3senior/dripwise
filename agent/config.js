@@ -36,6 +36,8 @@ export const loadConfig = ({ requireAccount = true } = {}) => ({
   plansTopicId: process.env.DRIPWISE_PLANS_TOPIC_ID || null,
   engine: {
     sampleMinutes: number('DRIPWISE_SAMPLE_MINUTES', 30),
+    // How often the plans topic is checked for buy-now requests (one free mirror read)
+    manualSeconds: number('DRIPWISE_MANUAL_SECONDS', 20),
     // Samples in the rolling window the rules compare against
     window: number('DRIPWISE_WINDOW_SAMPLES', 48),
     maxSlippage: number('DRIPWISE_MAX_SLIPPAGE', 0.02),

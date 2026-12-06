@@ -1,102 +1,118 @@
 import clsx from 'clsx'
-import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr'
+import { ArrowUpRightIcon, CaretDownIcon, CheckIcon, HandIcon, HourglassMediumIcon, WarningIcon, XIcon } from '@phosphor-icons/react/dist/ssr'
 import EmptyState from '@/components/ui/EmptyState'
 import RelativeTime from '@/components/ui/RelativeTime'
 import { formatAmount, formatUsd } from '@/lib/format'
 import { topicUrl, txUrl } from '@/lib/hashscan'
-import Panel from './Panel'
+import NewsList from './NewsList'
 import styles from './DecisionFeed.module.scss'
 
 const OUTCOME = {
-  execute: 'Bought',
-  approval: 'Asked you',
-  skip: 'Skipped',
-  failed: 'Failed',
+  execute: (token) => `Bought ${token}`,
+  approval: (token) => `${token} · needs your OK`,
+  skip: (token) => `Skipped ${token}`,
+  failed: (token) => `${token} · failed`,
 }
 
-/** 0.0.4815162 → 0.0.48…162, enough to tell users apart without listing them */
-const maskAccount = (id) => (id.length > 9 ? `${id.slice(0, 6)}…${id.slice(-3)}` : id)
+const ICON = { execute: CheckIcon, approval: HandIcon, skip: XIcon, failed: WarningIcon, pending: HourglassMediumIcon }
 
 const sentimentLabel = (score) => {
-  if (score <= -0.3) return 'negative'
-  if (score >= 0.3) return 'positive'
-  return 'neutral'
+  if (score <= -0.3) return 'Bad news'
+  if (score >= 0.3) return 'Good news'
+  return 'Quiet news'
 }
 
-/** Each row is one HCS message: what the agent saw, what it chose and why. */
-export default function DecisionFeed({ decisions, agent, title = 'Decisions', showOwner = false, empty, className }) {
+function OutcomeIcon({ outcome }) {
+  const Icon = ICON[outcome] ?? CheckIcon
+  return (
+    <span className={clsx(styles.row__badge, styles[`row__badge--${outcome}`])} aria-hidden="true">
+      <Icon size={18} weight="bold" />
+    </span>
+  )
+}
+
+/**
+ * Activity as an app list: one line per decision (what happened, how much, when). Tapping a row
+ * opens why, which is the same record the agent wrote to HCS.
+ */
+/** A buy-now the agent has not answered yet: no details to open until it does */
+function PendingRow({ buy }) {
+  return (
+    <li className={clsx(styles.row__summary, styles['row__summary--static'])}>
+      <OutcomeIcon outcome="pending" />
+      <span className={styles.row__main}>
+        <span className={styles.row__what}>Buying {buy.token}</span>
+        <span className={styles.row__time}>
+          Asked <RelativeTime at={buy.at} />
+        </span>
+      </span>
+      <span className={styles.row__side}>
+        <span className={clsx('num', styles.row__usd)}>{formatUsd(buy.usd)}</span>
+      </span>
+    </li>
+  )
+}
+
+export default function DecisionFeed({ decisions, pending = [], agent, title = 'Activity', empty, className }) {
   const topicLink = topicUrl(agent.hashscan, agent.topicId)
-  const auditLink = topicUrl(agent.hashscan, agent.auditTopicId)
 
   return (
-    <Panel
-      title={title}
-      aside={
-        topicLink ? (
-          <span className={styles.feed__links}>
-            <a href={topicLink} target="_blank" rel="noreferrer" className={styles.feed__link}>
-              HCS topic {agent.topicId} <ArrowUpRightIcon size={12} aria-hidden="true" />
-            </a>
-            {auditLink && (
-              <a href={auditLink} target="_blank" rel="noreferrer" className={styles.feed__link}>
-                Agent Kit audit trail <ArrowUpRightIcon size={12} aria-hidden="true" />
-              </a>
-            )}
-          </span>
-        ) : (
-          'Recorded on HCS'
-        )
-      }
-      className={className}
-    >
-      {decisions.length === 0 ? (
-        <EmptyState>{empty ?? 'No decisions yet. The first one lands at the next scheduled buy.'}</EmptyState>
+    <section className={clsx(styles.feed, className)}>
+      <h2 className={styles.feed__title}>{title}</h2>
+      {decisions.length === 0 && pending.length === 0 ? (
+        <EmptyState size="sm">{empty ?? 'Nothing yet.'}</EmptyState>
       ) : (
-        <ol className={styles.feed}>
+        <ol className={styles.feed__list}>
+          {pending.map((buy) => (
+            <PendingRow key={`buy-${buy.sequence}`} buy={buy} />
+          ))}
           {decisions.map((decision) => (
-            <li key={`${decision.id}-${decision.sequence}`} className={styles.feed__item}>
-              <div className={styles.feed__meta}>
-                <span className={styles.feed__token}>{decision.token}</span>
-                <RelativeTime at={decision.at} className={styles.feed__time} />
-                {showOwner && decision.owner && <span className={styles.feed__time}>{maskAccount(decision.owner)}</span>}
-              </div>
-              <div className={styles.feed__body}>
-                <p className={styles.feed__verdict}>
-                  <span className={clsx(styles.feed__action, styles[`feed__action--${decision.outcome}`])}>
-                    {OUTCOME[decision.outcome] ?? decision.outcome}
-                  </span>
-                  {decision.usd > 0 && <span className="num">{formatUsd(decision.usd)}</span>}
-                  {decision.multiplier > 0 && <span className={styles.feed__mult}>{decision.multiplier}× your amount</span>}
-                  {decision.amountOut && (
-                    <span className={styles.feed__mult}>
-                      → <span className="num">{formatAmount(decision.amountOut)}</span> {decision.token}
+            <li key={`${decision.id}-${decision.sequence}`}>
+              <details className={styles.row}>
+                <summary className={styles.row__summary}>
+                  <OutcomeIcon outcome={decision.outcome} />
+                  <span className={styles.row__main}>
+                    <span className={styles.row__what}>
+                      {OUTCOME[decision.outcome]?.(decision.token) ?? `${decision.outcome} ${decision.token}`}
                     </span>
-                  )}
-                </p>
-                <p className={styles.feed__reason}>{decision.reason}</p>
-                <p className={styles.feed__signal}>
-                  {decision.sentiment !== null ? (
-                    <>
-                      News {sentimentLabel(decision.sentiment)} · <span className="num">{decision.sentiment.toFixed(2)}</span>
-                      {decision.sentimentReason && ` · ${decision.sentimentReason}`}
-                    </>
-                  ) : (
-                    'No news score'
-                  )}
-                  {decision.swapTx && (
-                    <>
-                      {' · '}
-                      <a href={txUrl(agent.hashscan, decision.swapTx)} target="_blank" rel="noreferrer" className={styles.feed__link}>
-                        Swap on HashScan
-                      </a>
-                    </>
-                  )}
-                </p>
-              </div>
+                    <RelativeTime at={decision.at} className={styles.row__time} />
+                  </span>
+                  <span className={styles.row__side}>
+                    {decision.usd > 0 && <span className={clsx('num', styles.row__usd)}>{formatUsd(decision.usd)}</span>}
+                    {decision.amountOut > 0 && (
+                      <span className={clsx('num', styles.row__units)}>
+                        +{formatAmount(decision.amountOut)} {decision.token}
+                      </span>
+                    )}
+                  </span>
+                  <CaretDownIcon size={14} className={styles.row__caret} aria-hidden="true" />
+                </summary>
+                <div className={styles.row__why}>
+                  <p>{decision.reason}</p>
+                  <p className={styles.row__meta}>
+                    {decision.manual ? 'Buy now' : decision.sentiment !== null ? sentimentLabel(decision.sentiment) : 'No news score'}
+                    {!decision.manual && decision.multiplier > 0 && ` · ${decision.multiplier}× your amount`}
+                    {decision.swapTx && (
+                      <>
+                        {' · '}
+                        <a href={txUrl(agent.hashscan, decision.swapTx)} target="_blank" rel="noreferrer">
+                          Receipt
+                        </a>
+                      </>
+                    )}
+                  </p>
+                  <NewsList news={decision.news} headline={decision.headline} />
+                </div>
+              </details>
             </li>
           ))}
         </ol>
       )}
-    </Panel>
+      {topicLink && (
+        <a href={topicLink} target="_blank" rel="noreferrer" className={styles.feed__record}>
+          Full record onchain <ArrowUpRightIcon size={12} aria-hidden="true" />
+        </a>
+      )}
+    </section>
   )
 }

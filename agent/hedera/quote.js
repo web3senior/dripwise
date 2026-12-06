@@ -1,6 +1,12 @@
 /**
  * Prices read straight from SaucerSwap V2 pools through the QuoterV2 contract, over Hedera's
- * JSON-RPC relay. No price API in between: the number is what the pool would actually pay.
+ * JSON-RPC relay. No price API in between: the number is what a buy would actually pay.
+ *
+ * Every buy starts from the funding stablecoin (src/lib/funding.js) and goes through WHBAR:
+ *   HBAR:   USDC → WHBAR, unwrapped to native HBAR by the router
+ *   tokens: USDC → WHBAR → token, one multi-hop swap
+ * The public mainnet relay (hashio) refuses calls to the quoter ("contract is blacklisted"), so a
+ * mainnet agent needs another relay in HEDERA_JSON_RPC.
  */
 
 import { ethers } from 'ethers'
@@ -20,9 +26,15 @@ const providerFor = (network) => {
   return providers.get(network.jsonRpc)
 }
 
-/** [tokenA, fee, tokenB] → the packed V2 path */
-export const encodePath = (tokenIn, fee, tokenOut) =>
-  ethers.solidityPacked(['address', 'uint24', 'address'], [toEvmAddress(tokenIn), fee, toEvmAddress(tokenOut)])
+/** (tokenA, feeAB, tokenB[, feeBC, tokenC]) → the packed V2 path */
+export const encodePath = (...hops) =>
+  ethers.solidityPacked(
+    hops.map((_, index) => (index % 2 ? 'uint24' : 'address')),
+    hops.map((hop, index) => (index % 2 ? hop : toEvmAddress(hop))),
+  )
+
+/** {tokens: [a, b, c], fees: [ab, bc]} → the packed path */
+export const routePath = (route) => encodePath(...route.tokens.flatMap((token, index) => (index < route.fees.length ? [token, route.fees[index]] : [token])))
 
 /** @returns {Promise<bigint|null>} amountOut in the output token's smallest unit, or null with no pool */
 export const quoteExactInput = async (network, path, amountIn) => {
@@ -35,29 +47,39 @@ export const quoteExactInput = async (network, path, amountIn) => {
   }
 }
 
-/**
- * Finds the fee tier with the deepest WHBAR → token pool by quoting 1 HBAR through each.
- * @returns {Promise<{fee: number, tokensPerHbar: number}|null>}
- */
-export const discoverPool = async (network, token) => {
-  const oneHbar = 100_000_000n
+/** The fee tier whose tokenIn → tokenOut pool pays the most for amountIn, or null with no pool */
+const bestFee = async (network, tokenIn, tokenOut, amountIn) => {
   let best = null
   for (const fee of FEE_TIERS) {
-    const out = await quoteExactInput(network, encodePath(network.whbarToken, fee, token.tokenId), oneHbar)
+    const out = await quoteExactInput(network, encodePath(tokenIn, fee, tokenOut), amountIn)
     if (out && out > 0n && (!best || out > best.out)) best = { fee, out }
   }
-  if (!best) return null
-  return { fee: best.fee, tokensPerHbar: Number(best.out) / 10 ** token.decimals }
+  return best?.fee ?? null
 }
 
 /**
- * Price of one whole token in HBAR, quoted for a realistic buy size so thin pools show their
- * true cost rather than the marginal price.
+ * The route from the funding stablecoin to a token, through the deepest pool at each hop.
+ * @param {Object} network from getNetwork()
+ * @param {{tokenId: string, decimals: number}} funding from fundingFor()
+ * @param {{tokenId: string|null, native?: boolean}} token
+ * @returns {Promise<{tokens: string[], fees: number[]}|null>}
  */
-export const priceInHbar = async (network, token, fee, probeHbar = 10) => {
-  const amountIn = BigInt(Math.round(probeHbar * 1e8))
-  const out = await quoteExactInput(network, encodePath(network.whbarToken, fee, token.tokenId), amountIn)
+export const discoverRoute = async (network, funding, token) => {
+  const tenDollars = BigInt(10 * 10 ** funding.decimals)
+  const first = await bestFee(network, funding.tokenId, network.whbarToken, tenDollars)
+  if (first === null) return null
+  if (token.native) return { tokens: [funding.tokenId, network.whbarToken], fees: [first] }
+  const second = await bestFee(network, network.whbarToken, token.tokenId, 100_000_000n)
+  if (second === null) return null
+  return { tokens: [funding.tokenId, network.whbarToken, token.tokenId], fees: [first, second] }
+}
+
+/**
+ * Price of one whole token in USD: what `probeUsd` of the stablecoin buys along the route, so a
+ * thin pool shows its real cost rather than the marginal price.
+ */
+export const priceUsd = async (network, route, funding, token, probeUsd = 10) => {
+  const out = await quoteExactInput(network, routePath(route), BigInt(Math.round(probeUsd * 10 ** funding.decimals)))
   if (!out || out === 0n) return null
-  const tokens = Number(out) / 10 ** token.decimals
-  return probeHbar / tokens
+  return probeUsd / (Number(out) / 10 ** token.decimals)
 }
