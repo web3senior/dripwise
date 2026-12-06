@@ -2,7 +2,7 @@
 
 **An AI agent that DCAs for you, and shows its reasoning.** · [dripwise.trade](https://dripwise.trade)
 
-Dripwise turns dollars into HBAR on a schedule. You approve a budget in USDC; each cycle the agent reads the pool price, recent volatility and the news, and decides how much to buy: more on calm dips, less after spikes, nothing on bad news. It spends only from the allowance you grant on Hedera, asks for your signature on large buys through scheduled transactions, and writes every decision, with its reasons, to a public HCS topic.
+Dripwise turns dollars into HBAR on a schedule. You approve a budget in USDC; each cycle the agent reads the pool price, recent volatility and the news, and decides how much to buy: more on calm dips, less after spikes, nothing on bad news. It spends only from the allowance you grant on Hedera, asks for your signature on large buys through scheduled transactions, and writes every decision, with its reasons, to a public HCS topic. 
 
 Anyone with a Hedera wallet can use it: connect, pick what to buy, how much and how often, approve a budget, and the hosted agent does the rest. No terminal, no account to create, no keys to hand over.
 
